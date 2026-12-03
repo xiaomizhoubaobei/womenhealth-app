@@ -67,11 +67,12 @@ android {
 
   signingConfigs {
     create("release") {
-      // 签名配置：优先 gradle.properties（本地），回退环境变量（CI 密钥仓库注入）
-      val keystoreFile = (project.findProperty("RELEASE_STORE_FILE") ?: System.getenv("RELEASE_STORE_FILE")) as String?
-      val keystorePassword = (project.findProperty("RELEASE_STORE_PASSWORD") ?: System.getenv("RELEASE_STORE_PASSWORD")) as String?
-      val keyAlias = (project.findProperty("RELEASE_KEY_ALIAS") ?: System.getenv("RELEASE_KEY_ALIAS")) as String?
-      val keyPassword = (project.findProperty("RELEASE_KEY_PASSWORD") ?: System.getenv("RELEASE_KEY_PASSWORD")) as String?
+      // 签名配置：直接读取环境变量（CI 由密钥仓库注入 .cnb.yml env 块映射的
+      // RELEASE_* 变量；本地构建从 shell 环境注入）。四个变量齐备才启用签名配置。
+      val keystoreFile = System.getenv("RELEASE_STORE_FILE")
+      val keystorePassword = System.getenv("RELEASE_STORE_PASSWORD")
+      val keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+      val keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
       if (keystoreFile != null && keystorePassword != null && keyAlias != null && keyPassword != null) {
         storeFile = file(keystoreFile)
         storePassword = keystorePassword
