@@ -30,11 +30,21 @@ env:
 # ==========================================
 
 # Docker 构建配置锚点
+# volumes 使用 CNB 数据卷缓存（copy-on-write）：并发构建共享缓存副本，构建成功后合并，
+# 避免每次构建都重新下载 Gradle 依赖，缓解 mavenCentral 429 限流。
 .docker_build_template: &docker_build_template
   image: docker.cnb.cool/xmzzuzhi/cnb-docker/android:0.0.1
   volumes:
-    - /root/.gradle/caches
-    - /root/.gradle/wrapper
+    # group 统一为 gradle，使 push / tag / PR 构建共享同一份依赖缓存
+    - gradle:/root/.gradle/caches:copy-on-write
+    - gradle:/root/.gradle/wrapper:copy-on-write
+
+# PR 场景锚点：复用同一 group 的缓存，但设为只读，避免并发 PR 写入冲突
+.docker_build_template_pr: &docker_build_template_pr
+  image: docker.cnb.cool/xmzzuzhi/cnb-docker/android:0.0.1
+  volumes:
+    - gradle:/root/.gradle/caches:copy-on-write-read-only
+    - gradle:/root/.gradle/wrapper:copy-on-write-read-only
 
 # Android 构建阶段锚点（通用：push / tag_push / web_trigger 均引用此锚点）
 .android_build_stages: &android_build_stages
@@ -230,7 +240,7 @@ main:
         - "proguard-rules.pro"
       imports:
         - https://cnb.cool/XMZZUZHI/key/-/blob/main/Android.yml
-      docker: *docker_build_template
+      docker: *docker_build_template_pr
       stages:
         - name: Make gradlew executable
           script: chmod +x ./gradlew
@@ -287,6 +297,10 @@ $:
         cpus: 32
       docker:
         image: docker.cnb.cool/xmzzuzhi/cnb-docker/android:0.0.1
+        volumes:
+          # 开发环境同样复用 gradle 依赖缓存
+          - gradle:/root/.gradle/caches:copy-on-write
+          - gradle:/root/.gradle/wrapper:copy-on-write
       services:
         - vscode
         - docker
