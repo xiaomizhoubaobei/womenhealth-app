@@ -67,17 +67,28 @@ android {
 
   signingConfigs {
     create("release") {
-      // 签名配置：直接读取环境变量（CI 由密钥仓库注入 .cnb.yml env 块映射的
-      // RELEASE_* 变量；本地构建从 shell 环境注入）。四个变量齐备才启用签名配置。
-      val keystoreFile = System.getenv("RELEASE_STORE_FILE")
-      val keystorePassword = System.getenv("RELEASE_STORE_PASSWORD")
-      val keyAlias = System.getenv("RELEASE_KEY_ALIAS")
-      val keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
-      if (keystoreFile != null && keystorePassword != null && keyAlias != null && keyPassword != null) {
-        storeFile = file(keystoreFile)
-        storePassword = keystorePassword
-        this.keyAlias = keyAlias
-        this.keyPassword = keyPassword
+      // 签名配置：三层回退（顺序与可验证的 CI 行为对齐）
+      // 1) 密钥仓库导入的原始变量名（KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD 等，CI 实际生效层）
+      // 2) .cnb.yml env 块映射后的 RELEASE_* 变量名
+      // 3) gradle.properties（本地开发，findProperty 仅在文件含对应行时命中）
+      val keystoreFilePath = System.getenv("RELEASE_STORE_FILE")
+          ?: System.getenv("KEYSTORE_FILE")
+          ?: (project.findProperty("RELEASE_STORE_FILE") as String?)
+      val keystorePwd = System.getenv("KEYSTORE_PASSWORD")
+          ?: System.getenv("RELEASE_STORE_PASSWORD")
+          ?: (project.findProperty("RELEASE_STORE_PASSWORD") as String?)
+      val aliasName = System.getenv("RELEASE_KEY_ALIAS")
+          ?: System.getenv("KEY_ALIAS")
+          ?: (project.findProperty("RELEASE_KEY_ALIAS") as String?)
+      val keyPwd = System.getenv("RELEASE_KEY_PASSWORD")
+          ?: System.getenv("KEY_PASSWORD")
+          ?: (project.findProperty("RELEASE_KEY_PASSWORD") as String?)
+
+      if (keystoreFilePath != null && keystorePwd != null && aliasName != null && keyPwd != null) {
+        storeFile = file(keystoreFilePath)
+        storePassword = keystorePwd
+        this.keyAlias = aliasName
+        this.keyPassword = keyPwd
       }
       
       // 启用V1、V2、V3、V4签名
