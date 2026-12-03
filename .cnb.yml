@@ -280,20 +280,18 @@ $:
 # ------------------------------------------
 # VSCode 开发环境 (包含 AI 工具链)
 # ------------------------------------------
-vscode:
-  - docker:
-      image: docker.cnb.cool/xmzzuzhi/cnb-docker/android:0.0.1
-      imports:
+$: # 兜底匹配所有未被明确指定的分支，保证任意分支点「云原生开发」都能命中
+  vscode:
+    - imports:
         - https://cnb.cool/XMZZUZHI/key/-/blob/main/Claude.yml
       runner:
         cpus: 32
+      docker:
+        image: docker.cnb.cool/xmzzuzhi/cnb-docker/android:0.0.1
       services:
         - vscode
         - docker
       stages:
-        # --- 权限设置 ---
-        - name: 授予脚本执行权限
-          script: chmod +x /workspace/install_gpg_keys.sh
 
         # --- AI 编码工具安装 ---
         - name: 安装 iflow CLI
@@ -348,11 +346,6 @@ vscode:
             git lfs install
             echo "系统依赖安装完成"
 
-        # --- 智能体安装 ---
-        - name: 安装 iflow 智能体
-          script: |
-            chmod +x /workspace/install_agents.sh
-            /workspace/install_agents.sh
 
 # ==========================================
 # 配置文件结束
