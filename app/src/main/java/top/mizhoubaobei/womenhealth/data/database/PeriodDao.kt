@@ -22,4 +22,7 @@ interface PeriodDao {
 
     @Query("SELECT * FROM period_records WHERE id = :id")
     fun getRecordById(id: Int): Flow<PeriodRecord?>
+
+    @Query("DELETE FROM period_records")
+    suspend fun deleteAllRecords()
 }
