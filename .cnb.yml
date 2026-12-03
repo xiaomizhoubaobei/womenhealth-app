@@ -236,7 +236,6 @@ main:
         - "gradle.properties"
         - "gradlew"
         - "gradlew.bat"
-        - ".cnb.yml"
         - "proguard-rules.pro"
       imports:
         - https://cnb.cool/XMZZUZHI/key/-/blob/main/Android.yml
@@ -307,22 +306,10 @@ $:
       stages:
 
         # --- AI 编码工具安装 ---
-        - name: 安装 iflow CLI
-          script: |
-            npm i -g @iflow-ai/iflow-cli@latest --verbose
-            echo "iflow CLI 安装完成"
-
         - name: 安装 Claude CLI
           script: |
             npm install -g @anthropic-ai/claude-code --verbose
             echo "Claude CLI 安装完成"
-
-        - name: 安装 OpenCode
-          script: |
-            npm install -g opencode-ai --verbose
-            echo "OpenCode 安装完成"
-            mkdir -p /root/.config/opencode/
-            curl -o /root/.config/opencode/opencode.json https://cnb-1329111128.cos.ap-guangzhou.myqcloud.com/opencode.json
 
         - name: 安装 Qwen CLI
           script: |
@@ -334,22 +321,10 @@ $:
             npm install -g @tencent-ai/codebuddy-code --verbose
             echo "CodeBuddy CLI 安装完成"
 
-        - name: 安装 KIMI Code
-          script: |
-            curl -LsSf https://code.kimi.com/install.sh | bash
-            echo "KIMI Code 安装完成"
-
         - name: 安装 Qoder CLI
           script: |
             curl -fsSL https://qoder.com/install | bash
             echo "Qoder CLI 安装完成"
-
-        # --- 配置文件 ---
-        - name: 下载 iflow 配置
-          script: |
-            mkdir -p /root/.iflow
-            curl -o /root/.iflow/settings.json https://cnb-1329111128.cos.ap-guangzhou.myqcloud.com/1.json
-            echo "已下载并替换 /root/.iflow/settings.json"
 
         # --- 系统依赖 ---
         - name: 安装系统依赖
