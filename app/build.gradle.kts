@@ -1,12 +1,14 @@
 import java.util.Properties
 import java.io.FileInputStream
-
+import java.util.Base64
 plugins {
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.google.devtools.ksp)
-    alias(libs.plugins.roborazzi)
-    alias(libs.plugins.secrets)
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.compose)
+  alias(libs.plugins.google.devtools.ksp)
+  alias(libs.plugins.roborazzi)
+  alias(libs.plugins.secrets)
+  alias(libs.plugins.hilt.android)
+  alias(libs.plugins.agconnect)
 }
 
 android {
@@ -18,66 +20,71 @@ android {
     minSdk = 24
     targetSdk = 36
     versionCode = 1
-    versionName = "0.0.1"
+    versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // GEMINI_API_KEY: read from environment variable (CI) or gradle property (local).
-    // NOT managed by Secrets Gradle Plugin to avoid illegal Java expression
-    // when the value is empty.
-    val geminiApiKey = System.getenv("GEMINI_API_KEY")
-        ?: (project.findProperty("GEMINI_API_KEY") as String?)
-        ?: ""
-    buildConfigField(
-        "String",
-        "GEMINI_API_KEY",
-        "\"$geminiApiKey\""
-    )
+    val envFile = project.rootProject.file(".env")
+    val envProperties = Properties()
+    if (envFile.exists()) {
+        envProperties.load(FileInputStream(envFile))
+    }
+    
+    fun getEnvVar(name: String): String {
+        return envProperties.getProperty(name) ?: System.getenv(name) ?: ""
+    }
+    
+    val sparkAppId = getEnvVar("SPARK_APP_ID")
+    val sparkApiKey = getEnvVar("SPARK_API_KEY")
+    val sparkApiSecret = getEnvVar("SPARK_API_SECRET")
+    
+    fun xorEncodeToCArray(text: String, key: String = "LUMIN_SECURE_KEY_v2_NATIVE"): String {
+        if (text.isEmpty()) return "{ 0x00 }"
+        val res = mutableListOf<String>()
+        val keyBytes = key.toByteArray()
+        for (i in text.indices) {
+            val enc = (text[i].code xor keyBytes[i % keyBytes.size].toInt()).toByte()
+            res.add(String.format("0x%02x", enc))
+        }
+        return "{ " + res.joinToString(", ") + " }"
+    }
+    
+    val secretsFile = project.rootProject.file("app/src/main/cpp/secrets.h")
+    val cppContent = """
+        #pragma once
+        const unsigned char APP_ID_ENC[] = ${xorEncodeToCArray(sparkAppId)};
+        const int APP_ID_LEN = ${sparkAppId.length};
+        
+        const unsigned char API_KEY_ENC[] = ${xorEncodeToCArray(sparkApiKey)};
+        const int API_KEY_LEN = ${sparkApiKey.length};
+        
+        const unsigned char API_SECRET_ENC[] = ${xorEncodeToCArray(sparkApiSecret)};
+        const int API_SECRET_LEN = ${sparkApiSecret.length};
+    """.trimIndent()
+    secretsFile.writeText(cppContent)
+
   }
 
   signingConfigs {
     create("release") {
-      // 优先从密钥仓库导入的原始变量名读取（CI 环境，imports 直接注入）
-      // 其次从 RELEASE_* 变量名读取（全局 env 映射后的变量）
-      // 最后从 gradle.properties 读取（本地开发）
-      val keystoreFilePath = System.getenv("RELEASE_STORE_FILE")
-          ?: (project.findProperty("RELEASE_STORE_FILE") as String?)
-      val keystorePwd = System.getenv("KEYSTORE_PASSWORD")
-          ?: System.getenv("RELEASE_STORE_PASSWORD")
-          ?: (project.findProperty("RELEASE_STORE_PASSWORD") as String?)
-      val aliasName = System.getenv("KEY_ALIAS")
-          ?: System.getenv("RELEASE_KEY_ALIAS")
-          ?: (project.findProperty("RELEASE_KEY_ALIAS") as String?)
-      val keyPwd = System.getenv("KEY_PASSWORD")
-          ?: System.getenv("RELEASE_KEY_PASSWORD")
-          ?: (project.findProperty("RELEASE_KEY_PASSWORD") as String?)
-
-      if (keystoreFilePath != null && keystorePwd != null && aliasName != null && keyPwd != null) {
-        storeFile = file(keystoreFilePath)
-        storePassword = keystorePwd
-        this.keyAlias = aliasName
-        this.keyPassword = keyPwd
+      // 从gradle.properties读取签名配置
+      val keystoreFile = project.findProperty("RELEASE_STORE_FILE") as String?
+      val keystorePassword = project.findProperty("RELEASE_STORE_PASSWORD") as String?
+      val keyAlias = project.findProperty("RELEASE_KEY_ALIAS") as String?
+      val keyPassword = project.findProperty("RELEASE_KEY_PASSWORD") as String?
+      
+      if (keystoreFile != null && keystorePassword != null && keyAlias != null && keyPassword != null) {
+        storeFile = file(keystoreFile)
+        storePassword = keystorePassword
+        this.keyAlias = keyAlias
+        this.keyPassword = keyPassword
       }
       
-      // 签名版本开关：未配置、空串或拼写错误时默认开启，避免 CI 误传导致签名被静默关闭。
-      fun signingEnabled(name: String): Boolean =
-          project.findProperty(name)?.toString()?.trim()?.toBooleanStrictOrNull() ?: true
-
-      val enableV1 = signingEnabled("ENABLE_V1_SIGNING")
-      var enableV2 = signingEnabled("ENABLE_V2_SIGNING")
-      val enableV3 = signingEnabled("ENABLE_V3_SIGNING")
-      val enableV4 = signingEnabled("ENABLE_V4_SIGNING")
-
-      // V4 必须建立在 V2 或 V3 之上，单独开启会让 apksigner 报错；此处兜底启用 V2。
-      if (enableV4 && !enableV2 && !enableV3) {
-        project.logger.warn("V4 签名依赖 V2 或 V3，检测到两者均关闭，已自动启用 V2 签名。")
-        enableV2 = true
-      }
-
-      enableV1Signing = enableV1
-      enableV2Signing = enableV2
-      enableV3Signing = enableV3
-      enableV4Signing = enableV4
+      // 启用V1、V2、V3、V4签名
+      enableV1Signing = (project.findProperty("ENABLE_V1_SIGNING") as String?)?.toBoolean() != false
+      enableV2Signing = (project.findProperty("ENABLE_V2_SIGNING") as String?)?.toBoolean() != false
+      enableV3Signing = (project.findProperty("ENABLE_V3_SIGNING") as String?)?.toBoolean() != false
+      enableV4Signing = (project.findProperty("ENABLE_V4_SIGNING") as String?)?.toBoolean() != false
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -90,7 +97,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
@@ -107,6 +115,14 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+
+  ndkVersion = "25.1.8937393"
+  externalNativeBuild {
+    cmake {
+      path("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
@@ -114,14 +130,21 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
+  ignoreList.add("SPARK_APP_ID")
+  ignoreList.add("SPARK_API_KEY")
+  ignoreList.add("SPARK_API_SECRET")
+
 }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.security.crypto)
+    implementation(libs.sqlcipher)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
-  // implementation(libs.accompanist.permissions)
+  implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
   // implementation(libs.androidx.camera.core)
@@ -133,14 +156,17 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.androidx.glance.appwidget)
+  implementation(libs.androidx.glance.material3)
   implementation(libs.androidx.core.ktx)
   // implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
-  // implementation(libs.androidx.navigation.compose)
+  implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
@@ -169,4 +195,19 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+  
+  // Hilt Dependencies
+  implementation(libs.hilt.android)
+  ksp(libs.hilt.compiler)
+  implementation(libs.androidx.hilt.navigation.compose)
+
+  // Tencent HTTPDNS
+  implementation("io.github.dnspod:httpdns-sdk:4.4.0@aar")
+
+  // Huawei HMS Core Base
+  implementation("com.huawei.hms:base:6.12.0.300")
+  implementation("com.huawei.hms:awareness:3.1.0.302")
 }
+
+
+

@@ -1,3 +1,5 @@
+*.iml
+.gradle
 .kotlin
 /local.properties
 /.idea/caches
@@ -6,10 +8,13 @@
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
-/build
+.DS_Store
 /captures
+.externalNativeBuild
 .cxx
 local.properties
 .env
 debug.keystore
-release.keystore
+.codebuddy/
+skills-lock.json
+
