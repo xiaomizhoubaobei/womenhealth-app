@@ -185,12 +185,11 @@ class PeriodViewModel(
         viewModelScope.launch {
             val directRecords = repository.getAllRecordsDirect()
             if (directRecords.isEmpty()) {
-                val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
                 val today = LocalDate.now()
 
                 // Register 1: A period starting 10 days ago, lasting 5 days (currently day 11 of cycle, in follicar phase!)
-                val start1 = today.minusDays(10).format(formatter)
-                val end1 = today.minusDays(6).format(formatter)
+                val start1 = today.minusDays(10)
+                val end1 = today.minusDays(6)
                 val record1 = PeriodRecord(
                     startDate = start1,
                     endDate = end1,
@@ -201,8 +200,8 @@ class PeriodViewModel(
                 )
 
                 // Register 2: A past period starting 38 days ago, lasting 5 days
-                val start2 = today.minusDays(38).format(formatter)
-                val end2 = today.minusDays(34).format(formatter)
+                val start2 = today.minusDays(38)
+                val end2 = today.minusDays(34)
                 val record2 = PeriodRecord(
                     startDate = start2,
                     endDate = end2,
@@ -245,9 +244,12 @@ class PeriodViewModel(
 
     fun addPeriodRecord(startDate: String, endDate: String?, flow: String, symptoms: List<String>, moods: List<String>, notes: String) {
         viewModelScope.launch {
+            val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
             val record = PeriodRecord(
-                startDate = startDate,
-                endDate = endDate,
+                startDate = try { LocalDate.parse(startDate, formatter) } catch(e: Exception) { LocalDate.now() },
+                endDate = if (!endDate.isNullOrBlank()) {
+                    try { LocalDate.parse(endDate, formatter) } catch(e: Exception) { null }
+                } else null,
                 flow = flow,
                 symptoms = symptoms.joinToString(","),
                 mood = moods.joinToString(","),

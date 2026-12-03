@@ -56,36 +56,19 @@ class PeriodRepository(private val periodDao: PeriodDao) {
         }
 
         // Records are sorted DESC by startDate (records[0] is latest)
-        val sortedRecords = records.sortedByDescending { 
-            try {
-                LocalDate.parse(it.startDate, formatter)
-            } catch (e: Exception) {
-                LocalDate.of(1970, 1, 1)
-            }
-        }
+        val sortedRecords = records.sortedByDescending { it.startDate }
         val latestRecord = sortedRecords[0]
-        val latestStart = try {
-            LocalDate.parse(latestRecord.startDate, formatter)
-        } catch (e: Exception) {
-            today
-        }
+        val latestStart = latestRecord.startDate
 
         // 2. Compute Average Period Length (Duration of bleeding)
         var totalPeriodDays = 0L
         var validPeriodCount = 0
         for (record in sortedRecords) {
-            if (!record.endDate.isNullOrBlank()) {
-                try {
-                    val start = LocalDate.parse(record.startDate, formatter)
-                    val end = LocalDate.parse(record.endDate, formatter)
-                    if (!end.isBefore(start)) {
-                        val duration = ChronoUnit.DAYS.between(start, end) + 1
-                        totalPeriodDays += duration
-                        validPeriodCount++
-                    }
-                } catch (e: Exception) {
-                    // Ignore parsing error for corrupted entries
-                }
+            val end = record.endDate
+            if (end != null && !end.isBefore(record.startDate)) {
+                val duration = ChronoUnit.DAYS.between(record.startDate, end) + 1
+                totalPeriodDays += duration
+                validPeriodCount++
             }
         }
         val avgPeriodLength = if (validPeriodCount > 0) {
@@ -98,16 +81,10 @@ class PeriodRepository(private val periodDao: PeriodDao) {
         var totalCycleDays = 0L
         var validCycleCount = 0
         for (i in 0 until sortedRecords.size - 1) {
-            try {
-                val currentStart = LocalDate.parse(sortedRecords[i].startDate, formatter)
-                val nextStart = LocalDate.parse(sortedRecords[i + 1].startDate, formatter)
-                val diff = ChronoUnit.DAYS.between(nextStart, currentStart)
-                if (diff in 15..50) { // filter out physiological anomalies
-                    totalCycleDays += diff
-                    validCycleCount++
-                }
-            } catch (e: Exception) {
-                // Ignore parsing error for corrupted entries
+            val diff = ChronoUnit.DAYS.between(sortedRecords[i + 1].startDate, sortedRecords[i].startDate)
+            if (diff in 15..50) { // filter out physiological anomalies
+                totalCycleDays += diff
+                validCycleCount++
             }
         }
         val avgCycleLength = if (validCycleCount > 0) {
@@ -130,18 +107,10 @@ class PeriodRepository(private val periodDao: PeriodDao) {
 
         // 7. Determine state and phase
         // Is user currently bleeding (in period)?
-        val isCurrentlyInPeriod = if (latestRecord.endDate.isNullOrBlank()) {
-            // No end date logged, count in period if today is within average period range from start
-            currentCycleDay <= avgPeriodLength
-        } else {
+        val isCurrentlyInPeriod = latestRecord.endDate?.let { endDate ->
             // End date logged, check if today is between start and end date
-            try {
-                val endDate = LocalDate.parse(latestRecord.endDate, formatter)
-                !today.isBefore(latestStart) && !today.isAfter(endDate)
-            } catch (e: Exception) {
-                currentCycleDay <= avgPeriodLength
-            }
-        }
+            !today.isBefore(latestStart) && !today.isAfter(endDate)
+        } ?: (currentCycleDay <= avgPeriodLength) // No end date logged, count in period if today is within average period range from start
 
         val currentPhase: String
         val phaseDescription: String
