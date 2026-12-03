@@ -305,6 +305,16 @@ $:
         - docker
       stages:
 
+        # --- sudo（部分基础镜像未预装，Node.js 与系统依赖安装阶段依赖 sudo）---
+        - name: 安装 sudo
+          script: |
+            if ! command -v sudo >/dev/null 2>&1; then
+              apt-get update
+              apt-get install -y sudo
+            fi
+            sudo --version | head -n 1
+            echo "sudo 安装完成"
+
         # --- Node.js 24（AI CLI 依赖 npm，Android 镜像默认未安装）---
         - name: 安装 Node.js 24
           script: |
