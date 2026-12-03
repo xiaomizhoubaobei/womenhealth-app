@@ -1,3 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LuminCore</string>
+    <!-- Navigation -->
+    <string name="nav_home">首页</string>
+    <string name="nav_calendar">日历</string>
+    <string name="nav_tracker">追踪</string>
+    <string name="nav_settings">设置</string>
+    <string name="nav_analysis">分析</string>
+    
+    <!-- Home Tabs -->
+    <string name="home_tab_cycle">生理周期</string>
+    <string name="home_tab_predictions">健康预测</string>
+
+    <!-- Tracker Tabs -->
+    <string name="tracker_tab_daily">每日记录</string>
+    <string name="tracker_tab_bbt">体温体重</string>
+    <string name="tracker_tab_wellness">健康养生</string>
 </resources>

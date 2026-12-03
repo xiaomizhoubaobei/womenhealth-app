@@ -35,10 +35,33 @@ private val LightColorScheme = lightColorScheme(
     onSurface = TextDark
 )
 
+private val PeriodDarkColorScheme = darkColorScheme(
+    primary = PeriodPrimaryDark,
+    secondary = PeriodSecondaryDark,
+    background = PeriodBackgroundDark,
+    surface = PeriodSurfaceDark,
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onBackground = PeriodTextDark,
+    onSurface = PeriodTextDark
+)
+
+private val PeriodLightColorScheme = lightColorScheme(
+    primary = PeriodPrimaryLight,
+    secondary = PeriodSecondaryLight,
+    background = PeriodBackgroundLight,
+    surface = PeriodSurfaceLight,
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onBackground = PeriodTextLight,
+    onSurface = PeriodTextLight
+)
+
 @Composable
-fun LuminCoreTheme(
+fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false, // Disable dynamic colors to keep our premium pink/lavender brand accent coherent!
+    isPeriodMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -46,6 +69,8 @@ fun LuminCoreTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
+        isPeriodMode && darkTheme -> PeriodDarkColorScheme
+        isPeriodMode && !darkTheme -> PeriodLightColorScheme
         darkTheme -> DarkColorScheme
         else -> LightColorScheme
     }

@@ -17,3 +17,16 @@ val AccentGlowCoral = Color(0xFFFFD180)   // Cream orange glow tint
 val DarkCocoaBg = Color(0xFF1D1416)       // Ultra comforting deep dark cocoa
 val SurfaceCocoaCard = Color(0xFF2E2225)  // Premium layered card cocoa
 val TextLight = Color(0xFFFFF3F4)         // Pure bright pale pinkish cream text
+
+// --- Period Mode Palette (Warm Latte / Soothing) ---
+val PeriodPrimaryLight = Color(0xFFD4A5A5)
+val PeriodSecondaryLight = Color(0xFFC49F90)
+val PeriodBackgroundLight = Color(0xFFFDFBF7)
+val PeriodSurfaceLight = Color(0xFFFFFFFF)
+val PeriodTextLight = Color(0xFF4A3B39)
+
+val PeriodPrimaryDark = Color(0xFFC08C8C)
+val PeriodSecondaryDark = Color(0xFFA88A7F)
+val PeriodBackgroundDark = Color(0xFF1F1A19)
+val PeriodSurfaceDark = Color(0xFF2C2422)
+val PeriodTextDark = Color(0xFFF5EFEF)
