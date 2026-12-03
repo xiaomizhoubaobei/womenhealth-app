@@ -305,6 +305,17 @@ $:
         - docker
       stages:
 
+        # --- Node.js 24（AI CLI 依赖 npm，Android 镜像默认未安装）---
+        - name: 安装 Node.js 24
+          script: |
+            sudo rm -f /etc/apt/sources.list.d/nodesource.list /etc/apt/sources.list.d/nodesource.list.save
+            curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+            sudo apt-get update
+            sudo apt-get install -y nodejs
+            node --version
+            npm --version
+            echo "Node.js 24 安装完成"
+
         # --- AI 编码工具安装 ---
         - name: 安装 Claude CLI
           script: |
