@@ -11,8 +11,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import top.mizhoubaobei.womenhealth.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,6 +31,7 @@ import kotlin.math.roundToInt
 fun CycleEncyclopediaCard(
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     var activePhaseIndex by remember { mutableStateOf(0) } // 0:月经期, 1:卵泡期, 2:排卵期, 3:黄体期
 
     val phases = listOf(
@@ -154,7 +159,10 @@ fun CycleEncyclopediaCard(
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(10.dp))
                             .then(if (bgBrush != null) Modifier.background(bgBrush) else Modifier)
-                            .clickable { activePhaseIndex = index }
+                            .clickable { 
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                activePhaseIndex = index 
+                            }
                             .testTag("encyclopedia_tab_$index"),
                         contentAlignment = Alignment.Center
                     ) {

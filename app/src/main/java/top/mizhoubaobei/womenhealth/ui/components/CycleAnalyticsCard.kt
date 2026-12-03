@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import top.mizhoubaobei.womenhealth.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,14 +36,9 @@ fun CycleAnalyticsCard(
     val totalRecordsCount = records.size
     val averagePeriodDuration = if (totalRecordsCount > 0) {
         val calculated = records.mapNotNull { record ->
-            if (record.endDate != null) {
-                try {
-                    val s = LocalDate.parse(record.startDate)
-                    val e = LocalDate.parse(record.endDate)
-                    ChronoUnit.DAYS.between(s, e).toInt() + 1
-                } catch (ex: Exception) {
-                    null
-                }
+            val e = record.endDate
+            if (e != null) {
+                ChronoUnit.DAYS.between(record.startDate, e).toInt() + 1
             } else null
         }
         if (calculated.isNotEmpty()) calculated.average() else 5.2
@@ -52,13 +49,9 @@ fun CycleAnalyticsCard(
     if (records.size >= 2) {
         val sortedRecords = records.sortedBy { it.startDate } // oldest first
         for (i in 0 until sortedRecords.size - 1) {
-            try {
-                val currentStart = LocalDate.parse(sortedRecords[i].startDate)
-                val nextStart = LocalDate.parse(sortedRecords[i + 1].startDate)
-                cycleLengthSamples.add(ChronoUnit.DAYS.between(currentStart, nextStart))
-            } catch (ex: Exception) {
-                // ignore format issue
-            }
+            val currentStart = sortedRecords[i].startDate
+            val nextStart = sortedRecords[i + 1].startDate
+            cycleLengthSamples.add(ChronoUnit.DAYS.between(currentStart, nextStart))
         }
     }
     val averageCycleDuration = if (cycleLengthSamples.isNotEmpty()) {

@@ -16,8 +16,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import top.mizhoubaobei.womenhealth.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -31,12 +35,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.mizhoubaobei.womenhealth.ui.viewmodel.BbtWeightPoint
+import top.mizhoubaobei.womenhealth.domain.model.BbtWeightPoint
+import top.mizhoubaobei.womenhealth.ui.charts.BbtLineChart
+import top.mizhoubaobei.womenhealth.ui.charts.WeightLineChart
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
-
 @Composable
+
 fun BbtWeightTrackerCard(
     history: List<BbtWeightPoint>,
     todayBbt: Float,
@@ -45,6 +51,7 @@ fun BbtWeightTrackerCard(
     onUpdateWeight: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     var selectedTab by remember { mutableStateOf("BBT") } // "BBT" or "WEIGHT"
     var tempInput by remember { mutableStateOf(if (todayBbt > 0) todayBbt else 36.5f) }
     var weightInput by remember { mutableStateOf(if (todayWeight > 0) todayWeight else 52.0f) }
@@ -189,7 +196,7 @@ fun BbtWeightTrackerCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedButton(
-                            onClick = { tempInput = (tempInput - 0.05f).coerceAtLeast(35.5f) },
+                            onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tempInput = (tempInput - 0.05f).coerceAtLeast(35.5f) },
                             shape = CircleShape,
                             modifier = Modifier.size(40.dp),
                             contentPadding = PaddingValues(0.dp)
@@ -212,7 +219,7 @@ fun BbtWeightTrackerCard(
                         )
 
                         OutlinedButton(
-                            onClick = { tempInput = (tempInput + 0.05f).coerceAtMost(37.5f) },
+                            onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tempInput = (tempInput + 0.05f).coerceAtMost(37.5f) },
                             shape = CircleShape,
                             modifier = Modifier.size(40.dp),
                             contentPadding = PaddingValues(0.dp)
@@ -224,7 +231,7 @@ fun BbtWeightTrackerCard(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Button(
-                        onClick = { onUpdateBbt(tempInput) },
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onUpdateBbt(tempInput) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(38.dp)
@@ -312,7 +319,7 @@ fun BbtWeightTrackerCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedButton(
-                            onClick = { weightInput = (weightInput - 0.2f).coerceAtLeast(30f) },
+                            onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); weightInput = (weightInput - 0.2f).coerceAtLeast(30f) },
                             shape = CircleShape,
                             modifier = Modifier.size(40.dp),
                             contentPadding = PaddingValues(0.dp)
@@ -335,7 +342,7 @@ fun BbtWeightTrackerCard(
                         )
 
                         OutlinedButton(
-                            onClick = { weightInput = (weightInput + 0.2f).coerceAtMost(120f) },
+                            onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); weightInput = (weightInput + 0.2f).coerceAtMost(120f) },
                             shape = CircleShape,
                             modifier = Modifier.size(40.dp),
                             contentPadding = PaddingValues(0.dp)
@@ -347,7 +354,7 @@ fun BbtWeightTrackerCard(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Button(
-                        onClick = { onUpdateWeight(weightInput) },
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onUpdateWeight(weightInput) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(38.dp)
@@ -405,211 +412,3 @@ fun BbtWeightTrackerCard(
     }
 }
 
-@Composable
-fun BbtLineChart(
-    history: List<BbtWeightPoint>
-) {
-    val textPaintColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-    val lineColor = MaterialTheme.colorScheme.primary
-    val fillGradientColors = listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), MaterialTheme.colorScheme.primary.copy(alpha = 0.0f))
-
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(130.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-            .border(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
-            .padding(vertical = 12.dp, horizontal = 16.dp)
-    ) {
-        val width = size.width
-        val height = size.height
-        val totalDays = history.size
-
-        if (totalDays < 2) return@Canvas
-
-        val validPoints = history.filter { it.bbt > 0f }
-        val minTemp = if (validPoints.isNotEmpty()) validPoints.minOf { it.bbt } - 0.1f else 35.8f
-        val maxTemp = if (validPoints.isNotEmpty()) validPoints.maxOf { it.bbt } + 0.1f else 37.5f
-        val range = maxTemp - minTemp
-
-        val path = Path()
-        val fillPath = Path()
-        var lastPointX = 0f
-        var lastPointY = 0f
-
-        val stepX = width / (totalDays - 1)
-
-        history.forEachIndexed { index, point ->
-            val x = index * stepX
-            val bbtVal = if (point.bbt > 0f) point.bbt else 36.5f // fallback representation
-            val y = height - ((bbtVal - minTemp) / range) * height
-
-            if (index == 0) {
-                path.moveTo(x, y)
-                fillPath.moveTo(x, height)
-                fillPath.lineTo(x, y)
-            } else {
-                // Draw bezier or standard line
-                val previousX = (index - 1) * stepX
-                val previousBbt = if (history[index - 1].bbt > 0f) history[index - 1].bbt else 36.5f
-                val previousY = height - ((previousBbt - minTemp) / range) * height
-                
-                // Draw bezier control points
-                val controlX1 = previousX + (x - previousX) / 2
-                val controlY1 = previousY
-                val controlX2 = previousX + (x - previousX) / 2
-                val controlY2 = y
-
-                path.cubicTo(controlX1, controlY1, controlX2, controlY2, x, y)
-                fillPath.cubicTo(controlX1, controlY1, controlX2, controlY2, x, y)
-            }
-
-            if (index == totalDays - 1) {
-                fillPath.lineTo(x, height)
-                fillPath.close()
-            }
-        }
-
-        // 1. Draw solid threshold dashed division helper line at 36.6°C
-        val thresholdY = height - ((36.6f - minTemp) / range) * height
-        if (thresholdY in 0f..height) {
-            drawLine(
-                color = Color.Gray.copy(alpha = 0.3f),
-                start = Offset(0f, thresholdY),
-                end = Offset(width, thresholdY),
-                strokeWidth = 1f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
-            )
-        }
-
-        // 2. Draw standard fill undercurve
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(fillGradientColors)
-        )
-
-        // 3. Draw curve line
-        drawPath(
-            path = path,
-            color = lineColor,
-            style = Stroke(width = 3.dp.toPx())
-        )
-
-        // 4. Draw node dots
-        history.forEachIndexed { index, point ->
-            val x = index * stepX
-            val bbtVal = if (point.bbt > 0f) point.bbt else 36.5f
-            val y = height - ((bbtVal - minTemp) / range) * height
-
-            // Outer white ring, inner primary core dot
-            drawCircle(
-                color = Color.White,
-                radius = 5.dp.toPx(),
-                center = Offset(x, y)
-            )
-            drawCircle(
-                color = lineColor,
-                radius = 3.dp.toPx(),
-                center = Offset(x, y)
-            )
-            
-            // Draw temperature texts inside graph bounds
-            if (point.bbt > 0f && (index % 2 == 0 || index == totalDays - 1)) {
-                // Simple label represent
-            }
-        }
-    }
-}
-
-@Composable
-fun WeightLineChart(
-    history: List<BbtWeightPoint>
-) {
-    val textPaintColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-    val lineColor = MaterialTheme.colorScheme.secondary
-    val fillGradientColors = listOf(MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f), MaterialTheme.colorScheme.secondary.copy(alpha = 0.0f))
-
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(130.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-            .border(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
-            .padding(vertical = 12.dp, horizontal = 16.dp)
-    ) {
-        val width = size.width
-        val height = size.height
-        val totalDays = history.size
-
-        if (totalDays < 2) return@Canvas
-
-        val validPoints = history.filter { it.weight > 0f }
-        val minW = if (validPoints.isNotEmpty()) validPoints.minOf { it.weight } - 0.5f else 48f
-        val maxW = if (validPoints.isNotEmpty()) validPoints.maxOf { it.weight } + 0.5f else 55f
-        val range = maxW - minW
-
-        val path = Path()
-        val fillPath = Path()
-        val stepX = width / (totalDays - 1)
-
-        history.forEachIndexed { index, point ->
-            val x = index * stepX
-            val weightVal = if (point.weight > 0f) point.weight else 52f
-            val y = height - ((weightVal - minW) / range) * height
-
-            if (index == 0) {
-                path.moveTo(x, y)
-                fillPath.moveTo(x, height)
-                fillPath.lineTo(x, y)
-            } else {
-                val previousX = (index - 1) * stepX
-                val previousWeight = if (history[index - 1].weight > 0f) history[index - 1].weight else 52f
-                val previousY = height - ((previousWeight - minW) / range) * height
-                
-                val controlX1 = previousX + (x - previousX) / 2
-                val controlY1 = previousY
-                val controlX2 = previousX + (x - previousX) / 2
-                val controlY2 = y
-
-                path.cubicTo(controlX1, controlY1, controlX2, controlY2, x, y)
-                fillPath.cubicTo(controlX1, controlY1, controlX2, controlY2, x, y)
-            }
-
-            if (index == totalDays - 1) {
-                fillPath.lineTo(x, height)
-                fillPath.close()
-            }
-        }
-
-        // Draw standard fill undercurve
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(fillGradientColors)
-        )
-
-        // Draw curve line
-        drawPath(
-            path = path,
-            color = lineColor,
-            style = Stroke(width = 3.dp.toPx())
-        )
-
-        // Draw node dots
-        history.forEachIndexed { index, point ->
-            val x = index * stepX
-            val weightVal = if (point.weight > 0f) point.weight else 52f
-            val y = height - ((weightVal - minW) / range) * height
-
-            drawCircle(
-                color = Color.White,
-                radius = 5.dp.toPx(),
-                center = Offset(x, y)
-            )
-            drawCircle(
-                color = lineColor,
-                radius = 3.dp.toPx(),
-                center = Offset(x, y)
-            )
-        }
-    }
-}

@@ -13,8 +13,12 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import top.mizhoubaobei.womenhealth.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,6 +39,7 @@ fun WellnessTrackerCard(
     onUpdateWarmth: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val totalCupsTarget = 8
     val beverages = listOf("暖宫姜茶 🍵", "红糖水 🍯", "益母草饮 🌿", "温开水 💧")
 
@@ -123,7 +128,7 @@ fun WellnessTrackerCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             IconButton(
-                                onClick = { if (waterCups > 0) onUpdateWater(waterCups - 1) },
+                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); if (waterCups > 0) onUpdateWater(waterCups - 1) },
                                 modifier = Modifier
                                     .size(32.dp)
                                     .background(MaterialTheme.colorScheme.background, CircleShape)
@@ -144,7 +149,7 @@ fun WellnessTrackerCard(
                             )
 
                             IconButton(
-                                onClick = { onUpdateWater(waterCups + 1) },
+                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onUpdateWater(waterCups + 1) },
                                 modifier = Modifier
                                     .size(32.dp)
                                     .background(MaterialTheme.colorScheme.primary, CircleShape)
@@ -200,7 +205,7 @@ fun WellnessTrackerCard(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(chipBg)
-                                    .clickable { onUpdateBeverage(bev) }
+                                    .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onUpdateBeverage(bev) }
                                     .padding(vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -255,7 +260,7 @@ fun WellnessTrackerCard(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(bg)
-                                .clickable { onUpdateWarmth(option.substringBefore(" ").trim()) }
+                                .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onUpdateWarmth(option.substringBefore(" ").trim()) }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -298,7 +303,7 @@ fun WellnessTrackerCard(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(bg)
-                                .clickable { onUpdateSleep(option.substringBefore(" ").trim()) }
+                                .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onUpdateSleep(option.substringBefore(" ").trim()) }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {

@@ -16,10 +16,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import top.mizhoubaobei.womenhealth.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,6 +40,7 @@ fun AddRecordSheet(
     onSaveRecord: (startDate: String, endDate: String?, flow: String, symptoms: List<String>, moods: List<String>, notes: String) -> Unit
 ) {
     val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    val haptic = LocalHapticFeedback.current
     val today = LocalDate.now()
 
     var startDate by remember { mutableStateOf(today.format(formatter)) }
@@ -46,7 +51,7 @@ fun AddRecordSheet(
 
     val flowsList = listOf("极少", "较少", "正常", "较多")
 
-    val symptomsList = listOf("痛经", "头痛", "腹胀", "乳房胀痛", "粉刺", "无症状")
+    val symptomsList = listOf("痛经", "头痛", "腹胀", "乳房胀痛", "排卵痛", "白带拉丝(排卵)", "粉刺", "无症状")
     val selectedSymptoms = remember { mutableStateListOf<String>() }
 
     val moodsList = listOf("平静", "敏感", "郁闷", "开朗", "疲惫", "焦虑")
@@ -94,8 +99,12 @@ fun AddRecordSheet(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    val haptic = LocalHapticFeedback.current
                     IconButton(
-                        onClick = onDismissRequest,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismissRequest()
+                        },
                         modifier = Modifier.testTag("close_sheet_btn")
                     ) {
                         Icon(Icons.Default.Close, contentDescription = "关闭")
@@ -190,7 +199,10 @@ fun AddRecordSheet(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(btnBg)
                                     .testTag("flow_btn_$flow")
-                                    .clickable { selectedFlow = flow },
+                                    .clickable { 
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedFlow = flow 
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -229,6 +241,7 @@ fun AddRecordSheet(
                                     .background(chipBg)
                                     .testTag("symptom_btn_$symptom")
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         if (symptom == "无症状") {
                                             selectedSymptoms.clear()
                                             selectedSymptoms.add("无症状")
@@ -280,6 +293,7 @@ fun AddRecordSheet(
                                     .background(chipBg)
                                     .testTag("mood_btn_$mood")
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         if (isSelected) {
                                             selectedMoods.remove(mood)
                                         } else {
@@ -337,8 +351,10 @@ fun AddRecordSheet(
                 }
 
                 // Bottom Action Button Row
+                val haptic = LocalHapticFeedback.current
                 Button(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         errorMessage = null
                         if (startDate.isBlank() || !isValidDateStr(startDate)) {
                             errorMessage = "⚠️ 开始日期格式不正确，请输入 YYYY-MM-DD (如 ${today.format(formatter)})"
