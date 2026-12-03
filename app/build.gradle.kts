@@ -67,12 +67,11 @@ android {
 
   signingConfigs {
     create("release") {
-      // 从gradle.properties读取签名配置
-      val keystoreFile = project.findProperty("RELEASE_STORE_FILE") as String?
-      val keystorePassword = project.findProperty("RELEASE_STORE_PASSWORD") as String?
-      val keyAlias = project.findProperty("RELEASE_KEY_ALIAS") as String?
-      val keyPassword = project.findProperty("RELEASE_KEY_PASSWORD") as String?
-      
+      // 签名配置：优先 gradle.properties（本地），回退环境变量（CI 密钥仓库注入）
+      val keystoreFile = (project.findProperty("RELEASE_STORE_FILE") ?: System.getenv("RELEASE_STORE_FILE")) as String?
+      val keystorePassword = (project.findProperty("RELEASE_STORE_PASSWORD") ?: System.getenv("RELEASE_STORE_PASSWORD")) as String?
+      val keyAlias = (project.findProperty("RELEASE_KEY_ALIAS") ?: System.getenv("RELEASE_KEY_ALIAS")) as String?
+      val keyPassword = (project.findProperty("RELEASE_KEY_PASSWORD") ?: System.getenv("RELEASE_KEY_PASSWORD")) as String?
       if (keystoreFile != null && keystorePassword != null && keyAlias != null && keyPassword != null) {
         storeFile = file(keystoreFile)
         storePassword = keystorePassword
