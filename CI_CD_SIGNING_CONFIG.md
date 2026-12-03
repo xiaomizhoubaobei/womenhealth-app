@@ -113,12 +113,21 @@ KEY_PASSWORD=your_key_password
 
 ## v1-v4 签名说明
 
-构建脚本已配置支持所有签名版本：
+构建脚本通过 Gradle 属性控制签名版本，默认 V2/V3/V4 开启、V1 关闭：
 
-- **V1 (Jar signature)**: 传统签名方案，所有 Android 版本支持
+- **V1 (Jar signature)**: 传统签名方案，所有 Android 版本支持。本项目 `minSdk = 24`，默认关闭以减小体积并规避旧版签名漏洞；如需兼容更低版本设备可显式开启。
 - **V2 (APK Signature Scheme v2)**: Android 7.0+ 支持，提供更好的安全性和性能
 - **V3 (APK Signature Scheme v3)**: Android 9.0+ 支持，支持密钥轮换
-- **V4 (APK Signature Scheme v4)**: Android 11.0+ 支持，支持流式安装
+- **V4 (APK Signature Scheme v4)**: Android 11.0+ 支持，支持流式安装；依赖 V2 或 V3，单独开启时构建脚本会自动启用 V2
+
+属性值为 `true`/`false`（大小写不敏感，忽略首尾空白）；未配置、空串或拼写错误一律按 `true` 处理：
+
+```properties
+ENABLE_V1_SIGNING=false
+ENABLE_V2_SIGNING=true
+ENABLE_V3_SIGNING=true
+ENABLE_V4_SIGNING=true
+```
 
 ### 签名验证
 
@@ -130,7 +139,7 @@ Store file: /path/to/your/keystore.keystore
 Store password: ***
 Key alias: your_key_alias
 Key password: ***
-V1 signing: enabled
+V1 signing: disabled
 V2 signing: enabled
 V3 signing: enabled
 V4 signing: enabled

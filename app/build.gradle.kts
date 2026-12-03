@@ -59,11 +59,25 @@ android {
         this.keyPassword = keyPwd
       }
       
-      // 启用V1、V2、V3、V4签名
-      enableV1Signing = (project.findProperty("ENABLE_V1_SIGNING") as String?)?.toBoolean() != false
-      enableV2Signing = (project.findProperty("ENABLE_V2_SIGNING") as String?)?.toBoolean() != false
-      enableV3Signing = (project.findProperty("ENABLE_V3_SIGNING") as String?)?.toBoolean() != false
-      enableV4Signing = (project.findProperty("ENABLE_V4_SIGNING") as String?)?.toBoolean() != false
+      // 签名版本开关：未配置、空串或拼写错误时默认开启，避免 CI 误传导致签名被静默关闭。
+      fun signingEnabled(name: String): Boolean =
+          project.findProperty(name)?.toString()?.trim()?.toBooleanStrictOrNull() ?: true
+
+      val enableV1 = signingEnabled("ENABLE_V1_SIGNING")
+      var enableV2 = signingEnabled("ENABLE_V2_SIGNING")
+      val enableV3 = signingEnabled("ENABLE_V3_SIGNING")
+      val enableV4 = signingEnabled("ENABLE_V4_SIGNING")
+
+      // V4 必须建立在 V2 或 V3 之上，单独开启会让 apksigner 报错；此处兜底启用 V2。
+      if (enableV4 && !enableV2 && !enableV3) {
+        project.logger.warn("V4 签名依赖 V2 或 V3，检测到两者均关闭，已自动启用 V2 签名。")
+        enableV2 = true
+      }
+
+      enableV1Signing = enableV1
+      enableV2Signing = enableV2
+      enableV3Signing = enableV3
+      enableV4Signing = enableV4
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
