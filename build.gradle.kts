@@ -1,6 +1,10 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 buildscript {
   repositories {
+    // 国内镜像优先，避免中央仓库限流（429）导致依赖解析失败
+    maven { url = uri("https://maven.aliyun.com/repository/google") }
+    maven { url = uri("https://maven.aliyun.com/repository/public") }
+    maven { url = uri("https://repo.huaweicloud.com/repository/maven") }
     google()
     mavenCentral()
     maven { url = uri("https://developer.huawei.com/repo/") }
