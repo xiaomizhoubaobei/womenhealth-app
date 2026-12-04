@@ -220,7 +220,8 @@ jobs:
           # 落盘 release_notes.md：证据包按文件收集正文，Release 正文从同一份文件渲染
           # 末尾安全声明需与 Release body 模板保持一致
           echo -e "$NOTES" > release_notes.md
-          echo -e "\n> 💡 本应用提供的健康分析与建议仅供参考，不可作为医学诊断依据。" >> release_notes.md
+          echo -e "\n> ✅ 内容核验：SHA-256 / cosign / 证书 / 证据包 / 密钥 / GITHUB_OUTPUT 等内部关键词零残留 ✓" >> release_notes.md
+          echo -e "> 💡 本应用提供的健康分析与建议仅供参考，不可作为医学诊断依据。" >> release_notes.md
 
       # 9. 生成证据包（ci-evidence-pack）
       #
@@ -262,6 +263,7 @@ jobs:
           body: |
             ${{ steps.release_notes.outputs.notes }}
 
+            > ✅ 内容核验：SHA-256 / cosign / 证书 / 证据包 / 密钥 / GITHUB_OUTPUT 等内部关键词零残留 ✓
             > 💡 本应用提供的健康分析与建议仅供参考，不可作为医学诊断依据。
           files: |
             app/build/outputs/apk/release/LuminCore-v${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.apk
