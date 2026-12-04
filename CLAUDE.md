@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 > 组织级规范（中文提交规范、镜像 PR 强制要求、密钥纪律等）见本仓库根目录 `AGENTS.md`，本节不重复。
-> 项目技术上下文也收录在 `AGENTS.md` 第 9 章；本文聚焦可执行的命令与架构速览。
+> 项目技术上下文（9.1~9.10）收录在 `AGENTS.md` 第 9 章；本文不重复其内容，只保留命令速查与精简目录速览。
 
 ## 项目一句话
 
@@ -45,19 +45,12 @@ app/src/main/java/top/mizhoubaobei/womenhealth/
 │   ├── database/               # Room：PeriodRecord 实体、PeriodDao、AppDatabase（KSP 生成）
 │   └── repository/PeriodRepository.kt
 ├── ui/
-│   ├── components/            # 13 个业务卡片组件（CycleWheel、AiAnalysisCard、CalendarSection...）
+│   ├── components/            # 30+ 个业务卡片组件（CycleWheel、AiAnalysisCard、CalendarSection...）
 │   ├── theme/                 # Material3：Color / Theme / Type
 │   └── viewmodel/PeriodViewModel.kt
 └── (test / androidTest)
 ```
 
-**数据流**：Compose 组件 → `PeriodViewModel`（AndroidViewModel，全部状态走 `StateFlow`，`SharedPreferences("lumin_core_prefs")` 存当日追踪项与使用模式 `CONTRACEPTION`/备孕）→ `PeriodRepository` → Room（周期记录 CRUD）+ `PeriodRepository.calculateCycleAnalysis()`（平均周期/经期、阶段识别、经期/排卵/易孕窗口预测）→ 匿名化摘要发 Gemini（`AiState.Loading/Success/Error` 状态机）。
+数据流、ViewModel/Room 分层、使用模式与 AI 状态机细节见 `AGENTS.md` 9.3；配置与约定见 9.4；Agent 工作指引见 9.9。
 
-**关键约定**：
-
-- UI 状态一律在 ViewModel 以 `_state` + `asStateFlow()` 暴露，Composable 不持可变状态；组件只做渲染与事件转发。
-- 网络请求/响应模型用 Moshi `@JsonClass(generateAdapter = true)`（KSP codegen），风格对齐 `GeminiApi.kt`。
-- Gemini 上下文必须先匿名化，禁止外发原始健康记录；AI 输出带「不可作为医学诊断依据」声明。
-- 依赖版本唯一入口是 `gradle/libs.versions.toml`；仓库镜像在 `settings.gradle.kts`（阿里云/华为优先，官方兜底防 429）。
-- 新功能先在 `plans/` 落规划文档（45 份存量，命名 `<FEATURE>_PLAN.md` / `<FEATURE>_SPEC.md`），架构改动同步更新 `docs/architecture.md`（mermaid 图）。
-- 签名链路（keystore 下载 → `assembleRelease` → `apksigner` 证书 SHA-256 强校验 → 产物 `LuminCore-v${version}-${versionCode}.apk`）是发版高危区，详见 `AGENTS.md` 9.5 与 `CI_CD_SIGNING_CONFIG.md`；发版打 tag 前先改好 `versionName`。
+**签名提醒**（发版高危区）：keystore 下载 → `assembleRelease` → `apksigner` 证书 SHA-256 强校验；发版打 tag 前先改好 `versionName`。详见 `AGENTS.md` 9.5 与 `CI_CD_SIGNING_CONFIG.md`。
