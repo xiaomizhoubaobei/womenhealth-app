@@ -1,13 +1,20 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 buildscript {
   repositories {
-    // 国内镜像优先，避免中央仓库限流（429）导致依赖解析失败
-    maven { url = uri("https://maven.aliyun.com/repository/google") }
-    maven { url = uri("https://maven.aliyun.com/repository/public") }
-    maven { url = uri("https://repo.huaweicloud.com/repository/maven") }
-    google()
-    mavenCentral()
-    maven { url = uri("https://developer.huawei.com/repo/") }
+    // 源选择与环境变量对齐 settings.gradle.kts：
+    // GitHub Actions 走官方源，本地/CNB 走国内镜像优先 + 官方兜底。
+    if (providers.environmentVariable("GITHUB_ACTIONS").getOrElse("") == "true") {
+      google()
+      mavenCentral()
+      maven { url = uri("https://developer.huawei.com/repo/") }
+    } else {
+      maven { url = uri("https://maven.aliyun.com/repository/google") }
+      maven { url = uri("https://maven.aliyun.com/repository/public") }
+      maven { url = uri("https://repo.huaweicloud.com/repository/maven") }
+      google()
+      mavenCentral()
+      maven { url = uri("https://developer.huawei.com/repo/") }
+    }
   }
   dependencies {
     classpath("com.android.tools.build:gradle:9.1.1")
