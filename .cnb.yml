@@ -16,11 +16,12 @@ env:
   RELEASE_STORE_FILE: release.keystore
   RELEASE_STORE_PASSWORD: $KEYSTORE_PASSWORD
   RELEASE_KEY_PASSWORD: $KEY_PASSWORD
-  RELEASE_KEY_ALIAS: LuminCore
+  RELEASE_KEY_ALIAS: lumincore
   RELEASE_KEY_DNAME: 'CN=祁筱欣, L=徐汇区, ST=上海市, C=CN'
-  # GEMINI_API_KEY safe default (empty string) for CI builds;
-  # set real value in secrets repo or local .env if needed
-  GEMINI_API_KEY: ''
+  # 讯飞星火凭据（key/Android.yml secrets 配置实际值，缺失时构建 FAKE 占位）
+  SPARK_APP_ID: $SPARK_APP_ID
+  SPARK_API_KEY: $SPARK_API_KEY
+  SPARK_API_SECRET: $SPARK_API_SECRET
   # 签名证书 SHA-256 指纹校验（用于 apksigner 强校验）
   # 在 key/Android.yml secrets 中配置实际值
   EXPECTED_SIGNING_CERT_SHA256: $EXPECTED_SIGNING_CERT_SHA256

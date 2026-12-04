@@ -489,7 +489,7 @@ git clone https://github.com/xiaomizhoubaobei/womenhealth-app.git
 
 ### AI 功能配置
 
-AI 健康分析基于讯飞星火 WebSocket：AppID 与签名鉴权串内置在 native 库（`NativeSecure`）中，随应用分发，**无需额外配置 API Key**。
+AI 健康分析基于讯飞星火 WebSocket：AppID / API Key / API Secret 由 CI 环境变量（`SPARK_APP_ID` / `SPARK_API_KEY` / `SPARK_API_SECRET`）在构建时注入 native 分片（`generateSparkFragments` 任务生成，仓库与文档均不含真实凭据），**无需额外配置 API Key**；未配置时构建 FAKE 占位（可编译，AI 功能降级）。
 
 ### 签名配置
 

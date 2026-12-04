@@ -255,7 +255,7 @@ CI 构建：
 3. **新功能走 plan**：先在 `plans/` 落文档再实现；图表 / 卡片类 UI 参照现有 `ui/components` 卡片风格。
 4. **隐私红线**：健康数据全部本地存储不外发；错误提示不含堆栈原文。
 5. **构建配置改动**本地 `./gradlew assembleDebug` 验证后再提交；签名 / 发版相关改动格外谨慎（证书校验失败会阻断发版）。
-6. **密钥纪律**：讯飞星火 AppID / 签名鉴权串（native so 内置，经 `NativeSecure` 读取）/ keystore 密码 / `EXPECTED_SIGNING_CERT_SHA256` 只来自密钥仓库或本地注入，严禁写入代码、`.cnb.yml`、文档或评论。
+6. **密钥纪律**：讯飞星火 AppID / API Key / API Secret 只来自密钥仓库或本地环境变量注入（GitHub Actions secrets `SPARK_APP_ID` / `SPARK_API_KEY` / `SPARK_API_SECRET`，CNB 密钥仓库同名变量），由 `generateSparkFragments` 构建时生成 native 分片，严禁写入代码、`.cnb.yml`、文档或评论；keystore 密码与 `EXPECTED_SIGNING_CERT_SHA256` 同此纪律。
 7. **双端 PR**：CNB PR 建好后同步在 GitHub 镜像仓库建一模一样的 PR（见 3.5）。
 
 ### 9.10 参考文档

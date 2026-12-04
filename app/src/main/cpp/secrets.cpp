@@ -17,6 +17,8 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* /* vm */, void* /* reserved
     } else {
         start_security_monitor();
     }
+    // 凭据分片自校验：库加载即核对两份 TU，任何一份被篡改后续取数走 FAKE
+    key_vault_init();
     return JNI_VERSION_1_6;
 }
 

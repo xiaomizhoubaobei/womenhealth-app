@@ -8,6 +8,8 @@ add_library(
     security_check.cpp
     crypto_utils.cpp
     key_vault.cpp
+    key_frag_a.cpp
+    key_frag_b.cpp
     sha256.c
 )
 

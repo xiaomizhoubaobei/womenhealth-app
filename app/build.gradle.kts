@@ -1,6 +1,5 @@
-import java.util.Properties
-import java.io.FileInputStream
-import java.util.Base64
+import java.security.MessageDigest
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -23,46 +22,6 @@ android {
     versionName = "0.0.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-    val envFile = project.rootProject.file(".env")
-    val envProperties = Properties()
-    if (envFile.exists()) {
-        envProperties.load(FileInputStream(envFile))
-    }
-    
-    fun getEnvVar(name: String): String {
-        return envProperties.getProperty(name) ?: System.getenv(name) ?: ""
-    }
-    
-    val sparkAppId = getEnvVar("SPARK_APP_ID")
-    val sparkApiKey = getEnvVar("SPARK_API_KEY")
-    val sparkApiSecret = getEnvVar("SPARK_API_SECRET")
-    
-    fun xorEncodeToCArray(text: String, key: String = "LUMIN_SECURE_KEY_v2_NATIVE"): String {
-        if (text.isEmpty()) return "{ 0x00 }"
-        val res = mutableListOf<String>()
-        val keyBytes = key.toByteArray()
-        for (i in text.indices) {
-            val enc = (text[i].code xor keyBytes[i % keyBytes.size].toInt()).toByte()
-            res.add(String.format("0x%02x", enc))
-        }
-        return "{ " + res.joinToString(", ") + " }"
-    }
-    
-    val secretsFile = project.rootProject.file("app/src/main/cpp/secrets.h")
-    val cppContent = """
-        #pragma once
-        const unsigned char APP_ID_ENC[] = ${xorEncodeToCArray(sparkAppId)};
-        const int APP_ID_LEN = ${sparkAppId.length};
-        
-        const unsigned char API_KEY_ENC[] = ${xorEncodeToCArray(sparkApiKey)};
-        const int API_KEY_LEN = ${sparkApiKey.length};
-        
-        const unsigned char API_SECRET_ENC[] = ${xorEncodeToCArray(sparkApiSecret)};
-        const int API_SECRET_LEN = ${sparkApiSecret.length};
-    """.trimIndent()
-    secretsFile.writeText(cppContent)
-
   }
 
   signingConfigs {
@@ -145,6 +104,276 @@ secrets {
   ignoreList.add("SPARK_API_KEY")
   ignoreList.add("SPARK_API_SECRET")
 
+}
+
+// ===========================================================================
+// 讯飞星火凭据分片生成（构建时注入，不入库）
+//
+// 凭据只经环境变量 SPARK_APP_ID / SPARK_API_KEY / SPARK_API_SECRET 注入
+// （GitHub Actions secrets / CNB 密钥仓库 / 本地 export），严禁写入仓库。
+// 本任务在 CMake configure 之前把凭据拆写成两份分片 TU + 期望值头，
+// native 编成后仓库与 APK 之外的中间产物全部可丢弃：
+//   key_frag_a.cpp / key_frag_b.cpp / key_vault_expected.h
+//
+// 分片方案（与 key_vault.cpp 编排器严格咬合）：
+//   - 26 字符掩码由凭据 SHA-256 派生（每套凭据唯一掩码，源码零常量）；
+//     前段存 A（^0x5a）、后段存 B（^0xa5）；
+//   - app_id 存 A（用掩码 B 段加密）；key/secret 前半存 A（对侧段）、
+//     后半存 B（同余段加密）——任一单文件 dump 均无完整明文；
+//   - 期望值 FNV-1a 哈希由本任务算好写入 key_vault_expected.h，
+//     编排器启动时双向校验，防单文件打补丁。
+//   - 环境变量缺失时生成 FAKE 占位（本地开发 / 未配置 CI 均可编译）。
+// ===========================================================================
+// 配置阶段解析为字符串（配置缓存要求：任务 lambda 不捕获脚本对象引用）
+val sparkCppDirPath = file("src/main/cpp").absolutePath
+val generateSparkFragments by tasks.registering {
+    description = "从 SPARK_* 环境变量生成 native 凭据分片（CI 注入，不入库）"
+    val cppDirPath = sparkCppDirPath
+    val appId = providers.environmentVariable("SPARK_APP_ID").orElse("")
+    val apiKey = providers.environmentVariable("SPARK_API_KEY").orElse("")
+    val apiSecret = providers.environmentVariable("SPARK_API_SECRET").orElse("")
+    inputs.property("cppDir", cppDirPath)
+    inputs.property("appId", appId)
+    inputs.property("apiKey", apiKey)
+    inputs.property("apiSecret", apiSecret)
+    outputs.files(
+        file("src/main/cpp/key_frag_a.cpp"),
+        file("src/main/cpp/key_frag_a.h"),
+        file("src/main/cpp/key_frag_b.cpp"),
+        file("src/main/cpp/key_frag_b.h"),
+        file("src/main/cpp/key_vault_expected.h"),
+    )
+    doLast {
+        val cppDir = File(inputs.properties.get("cppDir") as String)
+        val appId = inputs.properties.get("appId") as String
+        val apiKey = inputs.properties.get("apiKey") as String
+        val apiSecret = inputs.properties.get("apiSecret") as String
+
+        // 凭据未配置 → FAKE 占位（padEnd 程序化补齐，长度与 C++ 数组声明严格一致）
+        // 凭据已配置但长度不符 → 显式失败（静默降级会掩盖 CI 配置错误）
+        fun requireLen(v: String, name: String, len: Int, fake: String): String {
+            if (v.isEmpty()) return fake
+            if (v.length != len) {
+                throw IllegalArgumentException(
+                    "SPARK_$name 长度 ${v.length}，应为 $len——检查 CI secrets 配置"
+                )
+            }
+            return v
+        }
+        val id = requireLen(appId, "APPID", 8, "FAKEAPP0")
+        val key = requireLen(apiKey, "API_KEY", 32, "FAKE-API-KEY-".padEnd(32, '0'))
+        val secret = requireLen(apiSecret, "API_SECRET", 32, "FAKE-API-SECRET-".padEnd(32, '0'))
+
+        // 26 字符可打印掩码：SHA-256(凭据串) 派生，映射到 33..126 可打印区
+        val digest = MessageDigest.getInstance("SHA-256").digest(
+            ("lumin-spark-mask:" + id + ":" + key + ":" + secret).toByteArray()
+        )
+        val mask = (0 until 26).map { 33 + (digest[it].toInt() and 0xFF) % 94 }
+
+        // 分片存储（store = 明文 ^ 对侧段 / 段常量）
+        fun u8(b: Int) = "0x%02x".format(b and 0xFF)
+        val maskAStored = mask.take(13).map { it xor 0x5a }
+        val maskBStored = mask.drop(13).map { it xor 0xa5 }
+        val appStored = id.map { it.code }.mapIndexed { i, b -> b xor mask[13 + (i % 13)] }
+        val keyPartA = key.take(16).map { it.code }.mapIndexed { i, b -> b xor mask[13 + (i % 13)] }
+        val secretPartA = secret.take(16).map { it.code }.mapIndexed { i, b -> b xor mask[13 + (i % 13)] }
+        val keyPartB = key.drop(16).map { it.code }.mapIndexed { i, b -> b xor mask[i % 13] }
+        val secretPartB = secret.drop(16).map { it.code }.mapIndexed { i, b -> b xor mask[i % 13] }
+
+        // FNV-1a 32 位（UInt 回绕，与 C++ 侧一致）
+        fun fnv(vararg arrays: List<Int>): UInt {
+            var sum: UInt = 2166136261u
+            for (arr in arrays) for (b in arr) { sum = (sum xor (b and 0xFF).toUInt()) * 16777619u }
+            return sum
+        }
+        val fragAExpected = fnv(maskAStored, appStored, keyPartA, secretPartA)
+        val fragBExpected = fnv(maskBStored, keyPartB, secretPartB)
+
+        cppDir.resolve("key_frag_a.cpp").writeText(buildString {
+            appendLine("#include \"key_frag_a.h\"")
+            appendLine("#include \"security_check.h\"")
+            appendLine()
+            appendLine("// ---------------------------------------------------------------------------")
+            appendLine("// 凭据分片 A（构建时生成：SPARK_* 环境变量 → CMake configure 之前写入）")
+            appendLine("//   - 26 字符掩码前段（异或 0x5a 存储），与 B 文件后段拼成完整掩码；")
+            appendLine("//   - app_id 密文用掩码 B 段加密，key/secret 前半同样用对侧段；")
+            appendLine("//   - 自校验哈希期望值在 key_vault_expected.h，防本文件被单独打补丁。")
+            appendLine("// ---------------------------------------------------------------------------")
+            appendLine()
+            appendLine("static const unsigned char MASK_A_STORED[13] = {")
+            appendLine("    " + maskAStored.map { u8(it) }.joinToString(", ") + ",")
+            appendLine("};")
+            appendLine()
+            appendLine("static const unsigned char APP_STORED_PART[8] = {")
+            appendLine("    " + appStored.map { u8(it) }.joinToString(", ") + ",")
+            appendLine("};")
+            appendLine()
+            appendLine("static const unsigned char KEY_STORED_PART_A[16] = {")
+            appendLine("    " + keyPartA.map { u8(it) }.joinToString(", ") + ",")
+            appendLine("};")
+            appendLine()
+            appendLine("static const unsigned char SECRET_STORED_PART_A[16] = {")
+            appendLine("    " + secretPartA.map { u8(it) }.joinToString(", ") + ",")
+            appendLine("};")
+            appendLine()
+            appendLine("unsigned int frag_a_selfcheck() {")
+            appendLine("    unsigned int sum = 2166136261u;")
+            appendLine("    const unsigned char* all[] = { MASK_A_STORED, APP_STORED_PART,")
+            appendLine("                                   KEY_STORED_PART_A, SECRET_STORED_PART_A };")
+            appendLine("    const int lens[] = { 13, 8, 16, 16 };")
+            appendLine("    for (int f = 0; f < 4; f++) {")
+            appendLine("        for (int i = 0; i < lens[f]; i++) {")
+            appendLine("            sum ^= all[f][i];")
+            appendLine("            sum *= 16777619u;")
+            appendLine("        }")
+            appendLine("    }")
+            appendLine("    return sum;")
+            appendLine("}")
+            appendLine()
+            appendLine("void mask_a_extract(char out[13]) {")
+            appendLine("    check_environment();")
+            appendLine("    if (is_environment_compromised()) {")
+            appendLine("        force_terminate_if_compromised();")
+            appendLine("        for (int i = 0; i < 13; i++) out[i] = 0;")
+            appendLine("        return;")
+            appendLine("    }")
+            appendLine("    for (int i = 0; i < 13; i++) {")
+            appendLine("        out[i] = (char)((unsigned char)MASK_A_STORED[i] ^ 0x5a);")
+            appendLine("    }")
+            appendLine("}")
+            appendLine()
+            appendLine("void app_stored_extract(unsigned char out[8]) {")
+            appendLine("    check_environment();")
+            appendLine("    if (is_environment_compromised()) {")
+            appendLine("        force_terminate_if_compromised();")
+            appendLine("        for (int i = 0; i < 8; i++) out[i] = 0;")
+            appendLine("        return;")
+            appendLine("    }")
+            appendLine("    for (int i = 0; i < 8; i++) {")
+            appendLine("        out[i] = APP_STORED_PART[i];")
+            appendLine("    }")
+            appendLine("}")
+            appendLine()
+            appendLine("void key_secret_a_extract(unsigned char out_key[16], unsigned char out_secret[16]) {")
+            appendLine("    check_environment();")
+            appendLine("    if (is_environment_compromised()) {")
+            appendLine("        force_terminate_if_compromised();")
+            appendLine("        for (int i = 0; i < 16; i++) { out_key[i] = 0; out_secret[i] = 0; }")
+            appendLine("        return;")
+            appendLine("    }")
+            appendLine("    for (int i = 0; i < 16; i++) {")
+            appendLine("        out_key[i] = KEY_STORED_PART_A[i];")
+            appendLine("        out_secret[i] = SECRET_STORED_PART_A[i];")
+            appendLine("    }")
+            appendLine("}")
+        })
+
+        cppDir.resolve("key_frag_a.h").writeText(
+            """
+            #pragma once
+
+            // 凭据分片 A：掩码前段 + app 密文 + key/secret 前半（构建时生成）
+            unsigned int frag_a_selfcheck();
+            void mask_a_extract(char out[13]);
+            void app_stored_extract(unsigned char out[8]);
+            void key_secret_a_extract(unsigned char out_key[16], unsigned char out_secret[16]);
+            """.trimIndent()
+        )
+
+        cppDir.resolve("key_frag_b.cpp").writeText(buildString {
+            appendLine("#include \"key_frag_b.h\"")
+            appendLine("#include \"security_check.h\"")
+            appendLine()
+            appendLine("// ---------------------------------------------------------------------------")
+            appendLine("// 凭据分片 B（构建时生成）：掩码后段存储 + key/secret 后 16 字节")
+            appendLine("//   - 掩码后段（异或 0xa5 存储），与 A 文件前段拼成完整掩码；")
+            appendLine("//   - key/secret 后半用「掩码 A 段」加密，与 A 文件互为镜像；")
+            appendLine("//   - 自校验哈希期望值在 key_vault_expected.h，防本文件被单独打补丁。")
+            appendLine("// ---------------------------------------------------------------------------")
+            appendLine()
+            appendLine("static const unsigned char MASK_B_STORED[13] = {")
+            appendLine("    " + maskBStored.map { u8(it) }.joinToString(", ") + ",")
+            appendLine("};")
+            appendLine()
+            appendLine("static const unsigned char KEY_STORED_PART_B[16] = {")
+            appendLine("    " + keyPartB.map { u8(it) }.joinToString(", ") + ",")
+            appendLine("};")
+            appendLine()
+            appendLine("static const unsigned char SECRET_STORED_PART_B[16] = {")
+            appendLine("    " + secretPartB.map { u8(it) }.joinToString(", ") + ",")
+            appendLine("};")
+            appendLine()
+            appendLine("unsigned int frag_b_selfcheck() {")
+            appendLine("    unsigned int sum = 2166136261u;")
+            appendLine("    const unsigned char* all[] = { MASK_B_STORED, KEY_STORED_PART_B, SECRET_STORED_PART_B };")
+            appendLine("    const int lens[] = { 13, 16, 16 };")
+            appendLine("    for (int f = 0; f < 3; f++) {")
+            appendLine("        for (int i = 0; i < lens[f]; i++) {")
+            appendLine("            sum ^= all[f][i];")
+            appendLine("            sum *= 16777619u;")
+            appendLine("        }")
+            appendLine("    }")
+            appendLine("    return sum;")
+            appendLine("}")
+            appendLine()
+            appendLine("void mask_b_extract(char out[13]) {")
+            appendLine("    check_environment();")
+            appendLine("    if (is_environment_compromised()) {")
+            appendLine("        force_terminate_if_compromised();")
+            appendLine("        for (int i = 0; i < 13; i++) out[i] = 0;")
+            appendLine("        return;")
+            appendLine("    }")
+            appendLine("    for (int i = 0; i < 13; i++) {")
+            appendLine("        out[i] = (char)((unsigned char)MASK_B_STORED[i] ^ 0xa5);")
+            appendLine("    }")
+            appendLine("}")
+            appendLine()
+            appendLine("void key_secret_b_extract(unsigned char out_key[16], unsigned char out_secret[16]) {")
+            appendLine("    check_environment();")
+            appendLine("    if (is_environment_compromised()) {")
+            appendLine("        force_terminate_if_compromised();")
+            appendLine("        for (int i = 0; i < 16; i++) { out_key[i] = 0; out_secret[i] = 0; }")
+            appendLine("        return;")
+            appendLine("    }")
+            appendLine("    for (int i = 0; i < 16; i++) {")
+            appendLine("        out_key[i] = KEY_STORED_PART_B[i];")
+            appendLine("        out_secret[i] = SECRET_STORED_PART_B[i];")
+            appendLine("    }")
+            appendLine("}")
+        })
+
+        cppDir.resolve("key_frag_b.h").writeText(
+            """
+            #pragma once
+
+            // 凭据分片 B：掩码后段 + key/secret 后半（构建时生成）
+            unsigned int frag_b_selfcheck();
+            void mask_b_extract(char out[13]);
+            void key_secret_b_extract(unsigned char out_key[16], unsigned char out_secret[16]);
+            """.trimIndent()
+        )
+
+        cppDir.resolve("key_vault_expected.h").writeText(
+            """
+            #pragma once
+
+            // 分片自校验期望值（构建时随 SPARK_* 环境变量一起生成，不入库）
+            static const unsigned int FRAG_A_EXPECTED = ${fragAExpected};
+            static const unsigned int FRAG_B_EXPECTED = ${fragBExpected};
+            """.trimIndent()
+        )
+
+        logger.lifecycle("星火凭据分片已生成（${if (appId.isNotEmpty()) "真实凭据" else "FAKE 占位"}）")
+    }
+}
+
+// 分片必须先于 CMake configure 写入（configureCMake* 与 preBuild 双挂，保证任何
+// native 构建入口都会先触发生成；preBuild 前置防止拼 APK 时缺文件）。
+tasks.matching { it.name.startsWith("configureCMake") }.configureEach {
+    dependsOn(generateSparkFragments)
+}
+tasks.named("preBuild").configure {
+    dependsOn(generateSparkFragments)
 }
 
 // Some unused dependencies are commented out below instead of being removed.

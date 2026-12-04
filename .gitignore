@@ -19,7 +19,7 @@ debug.keystore
 skills-lock.json
 
 
-# 签名密钥库（CI 从 COS 下载，本地构建自持，禁止入库）
+# 签名密钥库（CI 从 COS下载，本地构建自持，禁止入库）
 app/release.keystore
 *.keystore
 *.jks
