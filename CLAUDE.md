@@ -29,7 +29,7 @@ LuminCore（`womenhealth-app-kaifa`）——Android 女性健康追踪应用：�
 adb logcat -s LuminCore
 ```
 
-**本地 Release 构建前提**：`gradle.properties` 中 `RELEASE_*` 为占位值，需自行提供 `release.keystore`（CI 走 COS 下载 + 密钥仓库注入密码，不在仓库内）。`GEMINI_API_KEY` 本地可用 Gradle property 或环境变量注入（不走 Secrets 插件）。
+**本地 Release 构建前提**：`gradle.properties` 中 `RELEASE_*` 为占位值，需自行提供 `release.keystore`（CI 走 COS 下载 + 密钥仓库注入密码，不在仓库内）。讯飞星火 AppID 与 WebSocket 签名串内置在 native so（`NativeSecure`），不在构建链路注入。
 
 **改动构建配置后**（`app/build.gradle.kts` / `gradle.properties` / `gradle/libs.versions.toml` / `settings.gradle.kts`）务必本地跑 `./gradlew assembleDebug` 再提交；CNB `pr-build-test` 只在构建文件变更时触发，纯文档改动不触发。
 
@@ -41,11 +41,11 @@ adb logcat -s LuminCore
 app/src/main/java/top/mizhoubaobei/womenhealth/
 ├── MainActivity.kt
 ├── data/
-│   ├── api/GeminiApi.kt        # Retrofit + Moshi 模型 + GeminiApiService（gemini-3.5-flash，60s 超时）
+│   ├── api/SparkWssClient.kt   # 讯飞星火 WebSocket 流式客户端（Moshi 模型 + OkHttp WebSocket）
 │   ├── database/               # Room：PeriodRecord 实体、PeriodDao、AppDatabase（KSP 生成）
 │   └── repository/PeriodRepository.kt
 ├── ui/
-│   ├── components/            # 30+ 个业务卡片组件（CycleWheel、AiAnalysisCard、CalendarSection...）
+│   ├── components/            # 30+ 个业务卡片组件（CycleWheel、CalendarSection...）
 │   ├── theme/                 # Material3：Color / Theme / Type
 │   └── viewmodel/PeriodViewModel.kt
 └── (test / androidTest)

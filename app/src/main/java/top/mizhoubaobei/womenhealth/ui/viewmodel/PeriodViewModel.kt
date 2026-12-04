@@ -14,20 +14,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-sealed interface AiState {
-    object Idle : AiState
-    object Loading : AiState
-    data class Success(val response: String) : AiState
-    data class Error(val error: String) : AiState
-}
-
-data class ChatMessage(
-    val id: Long = System.nanoTime(),
-    val text: String,
-    val isUser: Boolean,
-    val isPlaceholder: Boolean = false
-)
-
 data class BbtWeightPoint(
     val dateStr: String, // "yyyy-MM-dd"
     val bbt: Float,     // Body temperature (0 means unrecorded)
@@ -165,21 +151,6 @@ class PeriodViewModel(
             initialValue = repository.calculateCycleAnalysis(emptyList(), LocalDate.now())
         )
 
-    // Current AI cycle report state
-    private val _aiReportState = MutableStateFlow<AiState>(AiState.Idle)
-    val aiReportState: StateFlow<AiState> = _aiReportState.asStateFlow()
-
-    // Conversational Chat Bot Messages with Gemini
-    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(
-        listOf(
-            ChatMessage(
-                text = "你好呀！我是你的女性生理健康顾问。今天感觉怎么样呢？如果你有痛经不适、经期调理、或者周期变化的疑惑，随时可以在这里问我哦！💜",
-                isUser = false
-            )
-        )
-    )
-    val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
-
     init {
         // Seed some highly realistic mock periods on very first boot so the visual chart elements are active!
         viewModelScope.launch {
@@ -265,119 +236,6 @@ class PeriodViewModel(
         }
     }
 
-    fun generateAiReport() {
-        viewModelScope.launch {
-            _aiReportState.value = AiState.Loading
-            try {
-                val recordsList = records.value
-                val currentAnalysis = analysis.value
-                
-                val prompt = buildString {
-                    append("请基于以下女性生理期历史数据进行一期深度的‘生理周期规律性与健康分析报告’：\n")
-                    if (recordsList.isEmpty()) {
-                        append("- 目前尚无历史追踪记录。\n")
-                    } else {
-                        recordsList.take(5).forEach { record ->
-                            append("- 历史经期：${record.startDate} 至 ${record.endDate ?: "进行中"} (经量强度：${record.flow}, 伴随症状：${record.symptoms}, 情绪波动：${record.mood})\n")
-                        }
-                    }
-                    append("\n【当前周期指标数据】：\n")
-                    append("- 平均周期：${currentAnalysis.avgCycleLength}天\n")
-                    append("- 平均经期：${currentAnalysis.avgPeriodLength}天\n")
-                    append("- 当前处于周期第：${currentAnalysis.currentCycleDay}天\n")
-                    append("- 当前生理相位：${currentAnalysis.currentPhase} (${currentAnalysis.phaseDescription})\n")
-                    append("- 下次预测经期：${currentAnalysis.nextPeriodDate}\n")
-                    append("- 下次预测排卵：${currentAnalysis.ovulationDate}\n")
-                    
-                    val modeText = if (currentMode.value == "CONCEPTION") "【备孕管理模式 🌸】" else "【贴心安全避孕模式 🛡️】"
-                    append("\n【当前使用模式】：$modeText\n")
-                    if (currentMode.value == "CONCEPTION") {
-                        append("- 请特别分析其排卵预测日（${currentAnalysis.ovulationDate}）和前后5天的黄金受孕时间窗，引导备孕知识、补充叶酸建议、以及子宫温养法。\n")
-                    } else {
-                        append("- 请特别分析易孕危险期时段，提供高安全性提醒，以及防范体寒和经前综合征（PMS）的调护对策。\n")
-                    }
-
-                    append("\n请生成一份专业的健康分析，必须包含以下内容（使用精美 Markdown 格式和可爱女性化的话符，多用标题与列点，中文回答）：\n")
-                    append("1. **当前模式定制分析**：结合当前使用的模式给予专业方向解释（备孕受孕黄金期 vs 避孕安全期防护）。\n")
-                    append("2. **周期特征诊断**：评估周期的波动情况（如短或长，以及流速正常度）。\n")
-                    append("3. **今日生理相位贴心调理**：针对处于‘${currentAnalysis.currentPhase}’，从温热饮食（温水、红糖、泡脚、艾灸等）、运动限制与优质睡眠给出精确养生建议。\n")
-                    append("4. **历史合并症状专门舒缓**：针对历史合并症状（${recordsList.flatMap { it.symptoms.split(",") }.filter { it.isNotBlank() && it != "无症状" }.distinct().joinToString(" & ")}），给出舒缓止痛改善建议。\n")
-                    append("最后的落款写上：‘来自您的 AI 智能健康管家 LuminCore’。")
-                }
-
-                // Call Gemini Direct REST Api via retrofitted service
-                val response = top.mizhoubaobei.womenhealth.data.api.RetrofitClient.service.generateContent(
-                    apiKey = top.mizhoubaobei.womenhealth.BuildConfig.GEMINI_API_KEY,
-                    request = top.mizhoubaobei.womenhealth.data.api.GenerateContentRequest(
-                        contents = listOf(
-                            top.mizhoubaobei.womenhealth.data.api.Content(
-                                parts = listOf(top.mizhoubaobei.womenhealth.data.api.Part(text = prompt))
-                            )
-                        ),
-                        systemInstruction = top.mizhoubaobei.womenhealth.data.api.SystemInstruction(
-                            parts = listOf(top.mizhoubaobei.womenhealth.data.api.Part(text = "你是一位极度温柔、贴心、具备医学理智但也温情满满的女性生理期健康调理助理。"))
-                        )
-                    )
-                )
-
-                val contentText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-                if (!contentText.isNullOrBlank()) {
-                    _aiReportState.value = AiState.Success(contentText)
-                } else {
-                    _aiReportState.value = AiState.Error("未能生成分析报告，可能由于模型拒绝响应。")
-                }
-            } catch (e: Exception) {
-                _aiReportState.value = AiState.Error("分析报告生成失败，请检查网络：${e.localizedMessage}")
-            }
-        }
-    }
-
-    fun askAiQuestion(question: String) {
-        if (question.isBlank()) return
-        val userMsg = ChatMessage(text = question, isUser = true)
-        _chatMessages.value = _chatMessages.value + userMsg
-
-        viewModelScope.launch {
-            val placeholderId = System.nanoTime()
-            val botLoadingMsg = ChatMessage(id = placeholderId, text = "正在认真思索，为你定制健康建议...", isUser = false, isPlaceholder = true)
-            _chatMessages.value = _chatMessages.value + botLoadingMsg
-
-            try {
-                val currentAnalysis = analysis.value
-                val context = "用户当前生理档案：处于 ${currentAnalysis.currentPhase}（周期第 ${currentAnalysis.currentCycleDay} 天，下次预测经期 ${currentAnalysis.nextPeriodDate}），平均周期 ${currentAnalysis.avgCycleLength} 天，经期 ${currentAnalysis.avgPeriodLength} 天。"
-                val prompt = "$context\n用户提出一个生理/情绪方面的疑惑：\n“$question”\n请以无比温柔专业的声音安慰对方并给出科学调理办法（350字以内，重点突出点句）："
-
-                val response = top.mizhoubaobei.womenhealth.data.api.RetrofitClient.service.generateContent(
-                    apiKey = top.mizhoubaobei.womenhealth.BuildConfig.GEMINI_API_KEY,
-                    request = top.mizhoubaobei.womenhealth.data.api.GenerateContentRequest(
-                        contents = listOf(
-                            top.mizhoubaobei.womenhealth.data.api.Content(
-                                parts = listOf(top.mizhoubaobei.womenhealth.data.api.Part(text = prompt))
-                            )
-                        ),
-                        systemInstruction = top.mizhoubaobei.womenhealth.data.api.SystemInstruction(
-                            parts = listOf(top.mizhoubaobei.womenhealth.data.api.Part(text = "你是一位贴心可爱的专业女性助理，解答调理、止痛、情绪不佳问题。"))
-                        )
-                    )
-                )
-
-                val answer = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text ?: "抱歉，没有搜寻到优质建议，可以换种问法试试~"
-
-                _chatMessages.value = _chatMessages.value.filter { it.id != placeholderId } + ChatMessage(text = answer, isUser = false)
-            } catch (e: Exception) {
-                _chatMessages.value = _chatMessages.value.filter { it.id != placeholderId } + ChatMessage(text = "网络连接不太顺畅，稍微重试一下哦 (${e.localizedMessage})", isUser = false)
-            }
-        }
-    }
-
-    fun clearChat() {
-        _chatMessages.value = listOf(
-            ChatMessage(
-                text = "已为您开启新的健康话题对话！💜 有什么最新的生理疑难，直接在这里抛出吧！",
-                isUser = false
-            )
-        )
-    }
 }
 
 class PeriodViewModelFactory(

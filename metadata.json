@@ -2,5 +2,5 @@
   "name": "LuminCore",
   "description": "女性智能生理期管理、周期状态预测与AI健康分析助手",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

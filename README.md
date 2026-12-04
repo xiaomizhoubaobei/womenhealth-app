@@ -27,7 +27,7 @@ womenhealth-app-kaifa/
 │       │   ├── java/top/mizhoubaobei/womenhealth/
 │       │   │   ├── MainActivity.kt         # 主 Activity（单页架构）
 │       │   │   ├── data/                   # 数据层
-│       │   │   │   ├── api/                # GeminiApi.kt、HttpDnsManager 及 OkHttp 拦截器
+│       │   │   │   ├── api/                # SparkWssClient.kt、HttpDnsManager 及 OkHttp 拦截器
 │       │   │   │   ├── database/           # AppDatabase.kt（Room + SQLCipher 加密）、PeriodDao、PeriodRecord
 │       │   │   │   └── repository/        # PeriodRepository.kt：数据仓库 + 周期分析算法
 │       │   │   ├── di/                     # 依赖注入层（Hilt Modules）
@@ -90,14 +90,15 @@ graph TB
 
     subgraph ViewModel层["📦 ViewModel 层"]
         PeriodVM[PeriodViewModel]
+        AnalysisVM[AnalysisViewModel]
         StateFlow[StateFlow 状态管理]
     end
 
     subgraph Data层["💾 数据层"]
         Repository[PeriodRepository]
         RoomDB[(Room 数据库)]
-        GeminiAPI[Gemini AI API]
-        Retrofit[Retrofit + OkHttp]
+        SparkAPI[讯飞星火 WSS]
+        OkHttp[OkHttp + HTTPDNS]
     end
 
     subgraph 功能模块["🔧 功能模块"]
@@ -116,15 +117,15 @@ graph TB
     PeriodVM --> StateFlow
     PeriodVM --> Repository
     Repository --> RoomDB
-    Repository --> GeminiAPI
-    GeminiAPI --> Retrofit
+    AnalysisVM --> SparkAPI
+    SparkAPI --> OkHttp
 
     PeriodVM --> Calendar
     PeriodVM --> CycleWheel
     PeriodVM --> Prediction
-    PeriodVM --> AIAnalysis
     PeriodVM --> HealthTrack
     PeriodVM --> BBT
+    AnalysisVM --> AIAnalysis
 
     style UI层 fill:#E3F2FD,stroke:#1565C0,stroke-width:2px
     style ViewModel层 fill:#FFF3E0,stroke:#E65100,stroke-width:2px
@@ -154,10 +155,10 @@ graph LR
         K --> L[未来三月预测]
     end
 
-    subgraph AI模块["🤖 AI 模块"]
-        M[数据匿名化] --> N[Gemini API]
+    subgraph AI模块["🤖 AI 模块（讯飞星火）"]
+        M[症状统计聚合] --> N[星火 WebSocket 流式调用]
         N --> O[健康报告]
-        N --> P[在线咨询]
+        N --> P[AI 建议摘要]
     end
 
     记录模块 --> 分析模块
@@ -182,8 +183,8 @@ flowchart TD
     Repo --> |CRUD 操作| DB[(本地数据库)]
     DB --> |查询结果| Repo
 
-    Repo --> |API 请求| API[Gemini API]
-    API --> |AI 响应| Repo
+    AnalysisVM --> |WSS 请求| API[讯飞星火 WSS]
+    API --> |流式 AI 响应| AnalysisVM
 
     Repo --> |数据流| VM
     VM --> |StateFlow| UI
@@ -191,11 +192,9 @@ flowchart TD
 
     subgraph 安全层["🔒 隐私保护"]
         LocalStore[本地存储<br/>SQLCipher 全库加密]
-        Anonymize[数据匿名化]
     end
 
     DB -.-> LocalStore
-    API -.-> Anonymize
 
     style 安全层 fill:#FFEBEE,stroke:#C62828,stroke-width:2px,stroke-dasharray: 5 5
 ```
@@ -231,8 +230,8 @@ flowchart TD
     Predict --> P4[周期统计仪表盘<br/>规律度评分 · 症状排行]
 
     Home --> AI[🤖 AI 智能分析]
-    AI --> AIReport[📊 一键生成健康报告<br/>Gemini 深度分析]
-    AI --> AIChat[💬 AI 在线咨询<br/>对话式健康问答]
+    AI --> AIReport[📊 一键生成健康报告<br/>讯飞星火深度分析]
+    AI --> AIChat[💬 AI 建议摘要<br/>症状统计智能解读]
 
     Home --> Calendar[📅 生理周期日历<br/>月视图 · 颜色编码 · 点击查看详情]
 
@@ -261,57 +260,56 @@ flowchart TD
     User([👤 用户]) --> |触发分析| Trigger{选择分析模式}
 
     Trigger -->|📊 生成报告| ReportMode[报告生成模式]
-    Trigger -->|💬 提问咨询| ChatMode[在线咨询模式]
+    Trigger -->|💬 建议摘要| ChatMode[症状统计解读模式]
 
     subgraph 数据准备["📦 数据聚合与预处理"]
-        FetchRecords[读取本地 Room 数据库<br/>获取最近 5 条经期记录]
-        CalcMetrics[计算周期指标<br/>平均周期 · 平均经期 · 当前天数]
-        PhaseDetect[识别当前生理阶段<br/>月经期/卵泡期/易孕期/黄体期]
-        BuildContext[构建用户生理档案上下文]
-        FetchRecords --> CalcMetrics --> PhaseDetect --> BuildContext
+        FetchRecords[读取本地 Room 数据库<br/>获取全部经期记录]
+        PhaseStats[按周期阶段聚合症状统计<br/>各阶段发生频次与占比]
+        FetchRecords --> PhaseStats
+    end
+
+    subgraph 鉴权与调用["☁️ 讯飞星火 WebSocket 通信"]
+        NativeAuth[NativeSecure 读取<br/>AppID + 签名鉴权串]
+        WsConnect[建立 WSS 连接<br/>spark-api.xf-yun.com/v1.1/chat]
+        Stream[流式接收文本分片<br/>callbackFlow 逐块推送]
+        NativeAuth --> WsConnect --> Stream
     end
 
     subgraph 提示词构建["🔤 提示词工程"]
         SysPrompt[系统指令<br/>角色设定：温柔专业的女性健康助理]
-        ReportPrompt[报告 Prompt<br/>周期特征 · 模式定制分析 · 调理建议 · 症状舒缓]
-        ChatPrompt[咨询 Prompt<br/>生理档案 + 用户问题<br/>温柔安慰 + 科学调理建议]
+        ReportPrompt[报告 Prompt<br/>周期特征 · 模式定制分析 · 调理建议]
+        ChatPrompt[摘要 Prompt<br/>阶段 × 症状统计 + 综合建议]
     end
 
     ReportMode --> 数据准备
     ChatMode --> 数据准备
-    BuildContext --> 提示词构建
-    SysPrompt --> ApiCall
-    ReportPrompt --> ApiCall
-    ChatPrompt --> ApiCall
-
-    subgraph API调用["☁️ Gemini API 通信"]
-        ApiCall[构造 GenerateContentRequest<br/>Retrofit + OkHttp]
-        GeminiAPI[🌐 Google Gemini 3.5 Flash<br/>generativelanguage.googleapis.com]
-        ApiCall --> |POST 请求<br/>60s 超时| GeminiAPI
-    end
+    PhaseStats --> 提示词构建
+    SysPrompt --> WsConnect
+    ReportPrompt --> WsConnect
+    ChatPrompt --> WsConnect
 
     subgraph 响应处理["📤 响应解析与展示"]
-        ParseResponse[解析 candidates → content → parts → text]
-        ParseResponse --> |报告模式| ReportDisplay[📋 Markdown 格式报告展示<br/>支持重新生成]
-        ParseResponse --> |咨询模式| ChatDisplay[💬 消息气泡展示<br/>移除加载占位符]
+        Accumulate[增量拼接文本分片<br/>实时刷新 UI]
+        Accumulate --> |报告模式| ReportDisplay[📋 健康分析报告展示<br/>支持重新生成]
+        Accumulate --> |摘要模式| SummaryDisplay[💬 AI 建议摘要展示]
         SafetyDisclaimer[⚠️ 安全警告<br/>AI 内容不可作为医学诊断依据]
     end
 
-    GeminiAPI --> ParseResponse
+    Stream --> Accumulate
     ReportDisplay --> SafetyDisclaimer
-    ChatDisplay --> SafetyDisclaimer
+    SummaryDisplay --> SafetyDisclaimer
 
     subgraph 错误处理["❌ 异常处理"]
         NetworkError[网络错误提示<br/>检查网络连接]
-        ModelError[模型拒绝响应提示<br/>重新尝试]
+        ModelError[模型返回错误码提示<br/>重新尝试]
     end
 
-    GeminiAPI -.-> |超时/异常| NetworkError
-    ParseResponse -.-> |空响应| ModelError
+    WsConnect -.-> |连接失败/异常| NetworkError
+    Stream -.-> |错误码/空响应| ModelError
 
     style 数据准备 fill:#E3F2FD,stroke:#1565C0,stroke-width:2px
     style 提示词构建 fill:#FFF3E0,stroke:#E65100,stroke-width:2px
-    style API调用 fill:#E8F5E9,stroke:#2E7D32,stroke-width:2px
+    style 鉴权与调用 fill:#E8F5E9,stroke:#2E7D32,stroke-width:2px
     style 响应处理 fill:#F3E5F5,stroke:#6A1B9A,stroke-width:2px
     style 错误处理 fill:#FFEBEE,stroke:#C62828,stroke-width:2px,stroke-dasharray: 5 5
 ```
@@ -340,8 +338,8 @@ flowchart TD
 - **温宫调养方案**：温热食疗、艾叶泡足、三阴交穴位按摩，根据当前周期阶段动态推荐
 
 ### AI 智能分析
-- **AI 健康报告生成**：调用 Gemini 3.5 Flash 模型，基于历史数据一键生成个性化周期分析报告
-- **AI 在线咨询**：对话式健康问答，推荐提问卡片一键速问
+- **AI 健康报告生成**：调用讯飞星火大模型（WebSocket 流式），基于本地症状统计一键生成个性化周期分析报告
+- **AI 建议摘要**：按周期阶段聚合的症状统计自动生成综合健康建议
 - **系统提示定制**：AI 角色设定为专业女性生理健康调理助理
 
 ### 可视化与交互
@@ -367,7 +365,7 @@ flowchart TD
 - **Canvas 自绘图表**：体温/体重趋势图、周期环形指示器均为原生 Canvas 绘制，无第三方图表库依赖
 - **完全离线可用**：核心数据本地 Room 数据库存储（SQLCipher 全库加密），AI 功能按需联网
 - **高可用网络**：集成腾讯云 HTTPDNS，有效防止 DNS 劫持，降低请求延迟
-- **AI 增强分析**：集成 Google Gemini 大模型，提供智能健康洞察
+- **AI 增强分析**：集成讯飞星火大模型（WebSocket 流式），提供智能健康洞察
 - **双模式适配**：避孕与备孕场景一键切换，预测和建议随之变化
 - **Edge-to-Edge 全屏显示**：沉浸式 UI 体验
 
@@ -387,10 +385,10 @@ flowchart TD
 | UI 框架 | Jetpack Compose (BOM) | 2024.09.00 |
 | 设计系统 | Material3 | (BOM 管理) |
 | 数据库 | Room + **SQLCipher** | 2.7.0 / 4.5.4 |
-| 网络层 | Retrofit + OkHttp | 2.12.0 / 4.10.0 |
+| 网络层 | OkHttp + 腾讯云 HTTPDNS | 4.10.0 |
 | JSON 序列化 | Moshi（KSP 代码生成） | 1.15.2 |
 | DNS 解析 | 腾讯云 HTTPDNS (MSDKDns) | — |
-| AI 引擎 | Google Gemini API | gemini-3.5-flash（60s 超时） |
+| AI 引擎 | 讯飞星火（WebSocket 流式） | spark-api.xf-yun.com/v1.1/chat |
 | 异步处理 | Kotlin Coroutines | 1.10.2 |
 | 生命周期 | Lifecycle (ViewModel, Runtime) | 2.8.7 |
 | Activity | Activity Compose | 1.10.1 |
@@ -430,8 +428,8 @@ flowchart TD
 - 模拟日历同步功能
 
 ### AI 智能分析中心
-- **报告模式**：一键生成 Gemini 加持的周期分析报告，支持重新生成
-- **咨询模式**：对话式 AI 问答，推荐提问卡片，消息气泡布局
+- **报告模式**：一键生成讯飞星火加持的周期分析报告，支持重新生成
+- **建议摘要模式**：基于症状统计的智能健康建议
 - 安全警告提示：AI 生成内容不可作为医学诊断依据
 
 ### 基础体温与体重追踪
@@ -491,10 +489,7 @@ git clone https://github.com/xiaomizhoubaobei/womenhealth-app.git
 
 ### AI 功能配置
 
-AI 健康分析功能需要配置 Gemini API Key：
-
-1. **CI 环境**：通过环境变量 `GEMINI_API_KEY` 注入
-2. **本地开发**：在 `gradle.properties` 中添加 `GEMINI_API_KEY=your_key`
+AI 健康分析基于讯飞星火 WebSocket：AppID 与签名鉴权串内置在 native 库（`NativeSecure`）中，随应用分发，**无需额外配置 API Key**。
 
 ### 签名配置
 
@@ -520,7 +515,7 @@ Release 版本使用以下签名配置（通过 GitHub Secrets 管理）：
 本应用高度重视用户隐私保护：
 - 所有经期、症状、情绪数据均存储在用户设备本地（**SQLCipher 全库加密**的 Room 数据库），不会上传至任何服务器
 - 不收集用户个人身份信息
-- AI 分析功能通过 Google Gemini API 实现，仅发送**匿名化**后的周期统计摘要，不包含个人身份信息；AI 输出附「不可作为医学诊断依据」声明
+- AI 分析功能通过讯飞星火 WebSocket 实现，仅发送**脱敏聚合后**的症状统计摘要（阶段 × 症状频次），不包含个人身份信息；AI 输出附「不可作为医学诊断依据」声明
 - 支持数据备份与恢复
 
 ## 👩‍💻 开发者信息

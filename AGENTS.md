@@ -34,20 +34,19 @@
 
 ### 2.1 语言与类型
 - 核心代码库使用 **Kotlin**（Jetpack Compose，AGP 9.x，Kotlin 2.2.x），Java 兼容级别为 11。
-- 充分利用 Kotlin 类型系统：数据模型用 `data class`，UI 状态用 `sealed interface`（如 `AiState`），集合用不可变类型表达。
-- 新增 API 请求 / 响应模型时统一用 Moshi（`@JsonClass(generateAdapter = true)` + KSP codegen），与现有 `GeminiApi.kt` 风格保持一致。
+- 充分利用 Kotlin 类型系统：数据模型用 `data class`，UI 状态用 `sealed interface`，集合用不可变类型表达。
+- 新增 API 请求 / 响应模型时统一用 Moshi（`@JsonClass(generateAdapter = true)` + KSP codegen），与现有 Moshi 模型风格保持一致。
 
 ### 2.2 命名与注释
 - 遵循 Kotlin 官方风格：类型 `PascalCase`，函数 / 变量 `camelCase`，常量 `UPPER_SNAKE_CASE`。
 - **必须提供中文注释**，特别是：
   - 核心算法（如 `PeriodRepository.calculateCycleAnalysis` 的周期计算、阶段识别、预测逻辑）；
-  - 健康数据隐私处理（发往 Gemini 前的匿名化、SharedPreferences 键名约定）；
-  - 构建脚本中的签名开关、Gemini Key 注入链路（见 9.5）。
+  - 健康数据隐私处理（SharedPreferences 键名约定、本地数据加密）；
 
 ### 2.3 错误处理与日志
-- 协程内所有 `suspend` / `Flow` 的异常必须有 `try/catch` 处理并映射为中文用户提示（参考 `AiState.Error` 模式），不得让异常逃逸导致页面崩溃。
+- 协程内所有 `suspend` / `Flow` 的异常必须有 `try/catch` 处理并映射为中文用户提示，不得让异常逃逸导致页面崩溃。
 - 业务日志用 Android `Log`（TAG 与模块对应）；**禁止**用 `print()` 打核心日志。
-- 网络异常（Retrofit / OkHttp 超时 60s）必须区分「网络错误」与「模型拒绝响应」两类分别提示。
+- 网络异常（讯飞星火 WSS 连接失败 / OkHttp 超时 60s）必须区分「网络错误」与「模型拒绝响应」两类分别提示。
 
 ## 3. 工作流与文件操作行为准则 (Workflow Guidelines)
 
@@ -78,13 +77,6 @@
 - 构建必须复用 gradle 缓存数据卷（group `gradle`，`copy-on-write`；PR 场景用 `copy-on-write-read-only`），**禁止**新加不挂缓存的构建任务，避免 mavenCentral 429 限流。
 
 ## 5. 特定业务逻辑指导 (Domain Specifics)
-
-### 5.1 Gemini AI 接口调用
-- **API Key 注入链路（勿破坏）**：`GEMINI_API_KEY` 由环境变量 / Gradle property 读取后经 `buildConfigField` 写入，**不经过 Secrets Gradle Plugin**（空值会生成非法 Java 表达式）；CI 默认空串，仅在密钥仓库注入真实值。
-- **模型与端点**：`gemini-3.5-flash`，`generativelanguage.googleapis.com` 的 `generateContent`，Key 以 query 参数传递；OkHttp 三个超时均为 60s。
-- **隐私纪律**：发往 Gemini 的内容**必须先匿名化**（仅抽象化的周期统计 / 阶段信息），禁止携带可识别个人的原始记录原文。
-- **双模式调用**：报告模式（生成健康报告）与咨询模式（对话问答）由 `PeriodViewModel` 的 `AiState` 区分；响应解析链路为 `candidates → content → parts → text`。
-- **安全声明**：AI 输出必须带「不可作为医学诊断依据」的安全提示，不得渲染为诊断结论。
 
 ## 6. CNB OpenAPI 操作规范
 - 执行 CNB 相关操作时用 shell `curl` 直接调用 CNB OpenAPI。
@@ -145,12 +137,11 @@ SuperNPC 通过 **`/app/scripts/bailian-memory.py`** 接入阿里云百炼记忆
 | SDK 范围 | minSdk 24 / targetSdk 36 / compileSdk 36（release.minorApiLevel=1） |
 | Java 兼容 | 11 |
 | 构建工具 | AGP 9.1.1、Kotlin 2.2.10、KSP 2.3.5、Version Catalog（`gradle/libs.versions.toml`） |
-| 上游 API | Google Gemini（`gemini-3.5-flash`，OpenAI 之外的 Google 生成式接口） |
-| 主要依赖 | Compose BOM + Material3、Room 2.7.0（KSP）、Retrofit 2.12.0 + OkHttp 4.10.0 + Moshi 1.15.2、coroutines、Roborazzi 1.59.0、Robolectric 4.16.1 |
+| 主要依赖 | Compose BOM + Material3、Room 2.7.0（KSP）、OkHttp 4.10.0 + Moshi 1.15.2、coroutines、Roborazzi 1.59.0、Robolectric 4.16.1 |
 | CNB 仓库 | `cnb.cool/XMZZUZHI/womenhealth-app-kaifa` |
 | GitHub 镜像 | `github.com/xiaomizhoubaobei/womenhealth-app`（`main: push` 时 git-sync 自动同步） |
 
-应用为女性健康追踪工具：经期记录、周期阶段识别（月经期 / 卵泡期 / 易孕期 / 黄体期）、经期与排卵预测、趋势图表、AI 健康分析与在线咨询（数据匿名化后调用 Gemini）、每日健康追踪（饮水 / 睡眠 / 保暖 / 温宫调理）、基础体温（BBT）与体重记录、健康知识百科与辟谣。双使用模式：避孕模式（`CONTRACEPTION`）与备孕模式。
+应用为女性健康追踪工具：经期记录、周期阶段识别（月经期 / 卵泡期 / 易孕期 / 黄体期）、经期与排卵预测、趋势图表、每日健康追踪（饮水 / 睡眠 / 保暖 / 温宫调理）、基础体温（BBT）与体重记录、健康知识百科与辟谣。双使用模式：避孕模式（`CONTRACEPTION`）与备孕模式。
 
 ### 9.2 目录结构
 
@@ -164,7 +155,7 @@ womenhealth-app-kaifa/
 │       ├── main/java/top/mizhoubaobei/womenhealth/
 │       │   ├── MainActivity.kt
 │       │   ├── data/
-│       │   │   ├── api/GeminiApi.kt        # Retrofit + Moshi：请求/响应模型、ApiService、RetrofitClient
+│       │   │   ├── api/                   # HttpDnsManager、NetworkClient、SparkWssClient 等网络客户端
 │       │   │   ├── database/              # AppDatabase、PeriodDao、PeriodRecord（Room）
 │       │   │   └── repository/PeriodRepository.kt   # CycleAnalysis 周期计算与阶段识别
 │       │   ├── ui/
@@ -173,7 +164,7 @@ womenhealth-app-kaifa/
 │       │   │   │                          # FuturePredictionsCard、NextPeriodPredictionCard、HealingGuideCard、
 │       │   │   │                          # CycleEncyclopediaCard、MythBusterCard、WellnessTrackerCard、AddRecordSheet
 │       │   │   ├── theme/                 # Color / Theme / Type（Material3 主题）
-│       │   │   └── viewmodel/PeriodViewModel.kt  # StateFlow 状态机：记录、模式、追踪项、AI 状态
+│       │   │   └── viewmodel/PeriodViewModel.kt  # StateFlow 状态机：记录、模式、追踪项
 │       ├── test/java/                 # Robolectric 单测 + Roborazzi 截图测试（test/screenshots）
 │       └── androidTest/java/         # Espresso 插桩测试
 ├── docs/architecture.md            # 技术架构 / 数据流 / 用户流程 mermaid 图
@@ -196,25 +187,23 @@ MainActivity / Compose 组件树
       ▼
 PeriodViewModel（AndroidViewModel + StateFlow；SharedPreferences "lumin_core_prefs" 存当日追踪项与模式）
       │
-      ├── commands/交互 → 记录 CRUD、模式切换、追踪打卡、触发 AI
+      ├── commands/交互 → 记录 CRUD、模式切换、追踪打卡
       ▼
 PeriodRepository ── Room（PeriodRecord/PeriodDao/AppDatabase）── 本地周期数据
       │                └─ calculateCycleAnalysis()：平均周期/经期、阶段识别、经期/排卵/易孕窗口预测
-      └── RetrofitClient → GeminiApiService（gemini-3.5-flash，匿名化上下文后调用）
 ```
 
 - UI 状态全部走 `StateFlow`（`_xxx` + `asStateFlow()` 暴露），**禁止**在 Composable 里直接持可变状态。
-- 记录写入与 AI 分析都经 Repository；组件不直接碰 DAO / Retrofit。
-- AI 调用返回 `AiState.Loading/Success/Error`，错误统一转中文提示。
+- 记录写入经 Repository；组件不直接碰 DAO。
 
 ### 9.4 关键约定
 
 - **配置与默认值**：版本 / SDK / 依赖版本一律进 `gradle/libs.versions.toml`，`app/build.gradle.kts` 只引用；仓库源在 `settings.gradle.kts` 国内镜像优先（阿里云 / 华为），官方仓库兜底，缓解 429。
-- **Secrets**：Secrets Gradle Plugin 读 `.env`（本地）/ `.env.example`（占位）；**Gemini Key 例外**，走 `buildConfigField`。
+- **Secrets**：Secrets Gradle Plugin 读 `.env`（本地）/ `.env.example`（占位），密钥不入库。
 - **签名开关**（`gradle.properties`，见 9.5）：`ENABLE_V1_SIGNING=false`、`V2/V3/V4=true`；`signingEnabled()` 对未配置 / 空串 / 拼写错误一律视为开启，防止 CI 误传静默关闭签名。
 - **测试**：单测用 Robolectric（`testOptions.unitTests.isIncludeAndroidResources = true`）；截图回归用 Roborazzi（改动 UI 组件后跑截图对比）；插桩测试在 `androidTest`。
 - **文档先行**：新功能先在 `plans/` 加规划文档（命名 `<FEATURE>_PLAN.md` / `<FEATURE>_SPEC.md`），与现有 45 份保持同风格；架构图更新到 `docs/architecture.md`。
-- **隐私**：健康数据仅 Room 本地 + 匿名化摘要外发；Manifest 仅声明 `INTERNET` 权限，新增敏感权限需在 PR 说明。
+- **隐私**：健康数据全部 Room 本地（SQLCipher 全库加密）；Manifest 仅声明 `INTERNET` 权限，新增敏感权限需在 PR 说明。
 
 ### 9.5 构建与签名链路（改动高风险区）
 
@@ -264,9 +253,9 @@ CI 构建：
 1. **先读再改**：动代码前读对应组件 + `PeriodRepository` / `PeriodViewModel` 的真实实现；动构建先读 9.5 链路。
 2. **保持分层**：UI 组件只做渲染与事件转发；状态在 ViewModel；数据访问在 Repository / DAO；网络模型在 `data/api`。
 3. **新功能走 plan**：先在 `plans/` 落文档再实现；图表 / 卡片类 UI 参照现有 `ui/components` 卡片风格。
-4. **隐私红线**：不外发原始健康数据；Gemini 请求内容先匿名化；错误提示不含堆栈原文。
+4. **隐私红线**：健康数据全部本地存储不外发；错误提示不含堆栈原文。
 5. **构建配置改动**本地 `./gradlew assembleDebug` 验证后再提交；签名 / 发版相关改动格外谨慎（证书校验失败会阻断发版）。
-6. **密钥纪律**：`GEMINI_API_KEY` / keystore 密码 / `EXPECTED_SIGNING_CERT_SHA256` 只来自密钥仓库或本地 `.env`，严禁写入代码、`.cnb.yml`、文档或评论。
+6. **密钥纪律**：讯飞星火 AppID / 签名鉴权串（native so 内置，经 `NativeSecure` 读取）/ keystore 密码 / `EXPECTED_SIGNING_CERT_SHA256` 只来自密钥仓库或本地注入，严禁写入代码、`.cnb.yml`、文档或评论。
 7. **双端 PR**：CNB PR 建好后同步在 GitHub 镜像仓库建一模一样的 PR（见 3.5）。
 
 ### 9.10 参考文档
