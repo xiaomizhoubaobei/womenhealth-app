@@ -30,3 +30,8 @@
 -keep class com.huawei.hianalytics.**{*;}
 -keep class com.huawei.updatesdk.**{*;}
 -keep class com.huawei.hms.**{*;}
+
+# SQLCipher: native 层通过 JNI 按名字查找 mNativeHandle 等字段，
+# R8 混淆后字段名被改动会导致 NoSuchFieldError → 启动即闪退，必须整体保留
+-keep class net.sqlcipher.** { *; }
+-keepnames class net.sqlcipher.** { *; }
