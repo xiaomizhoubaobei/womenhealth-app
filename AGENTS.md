@@ -66,7 +66,6 @@
 
 ### 3.5 镜像仓库同步 PR（强制性提示词）
 - **判定标准：`.cnb.yml` 中存在将代码同步到外部分布的配置即适用**。本仓库 `main: push` 下配置了 `tencentcom/git-sync` 同步到 `github.com/xiaomizhoubaobei/womenhealth-app`，因此：创建 CNB PR 后，**必须在 GitHub 镜像仓库（`xiaomizhoubaobei/womenhealth-app`）创建一模一样的 PR**（同名、同分支、同变更内容）。
-- GitCode（coding.qq.com）的同步由 GitHub Actions `sync-to-coding.yml` 在 main push 时自动完成，不需要人工建 PR。
 - 创建 PR 前先检查 `.cnb.yml` 是否仍配置了同步；**若同步 stage 被移除，本条自动失效**，只在 CNB 维护即可。
 
 ## 4. 持续集成与部署规范 (CI/CD - .cnb.yml)
@@ -141,7 +140,7 @@ SuperNPC 通过 **`/app/scripts/bailian-memory.py`** 接入阿里云百炼记忆
 | --- | --- |
 | 名称 | LuminCore（应用名 `top.mizhoubaobei.womenhealth`） |
 | 类型 | Android 原生应用（Kotlin + Jetpack Compose） |
-| 版本 | versionName 0.0.1 / versionCode 1（发版 tag：`v0.0.1`） |
+| 版本 | versionName 1.0 / versionCode 1（发版 tag：`v1.0`） |
 | 作者 | 祁筱欣（RELEASE_KEY_DNAME：CN=祁筱欣, L=徐汇区, ST=上海市, C=CN） |
 | SDK 范围 | minSdk 24 / targetSdk 36 / compileSdk 36（release.minorApiLevel=1） |
 | Java 兼容 | 11 |
@@ -150,7 +149,6 @@ SuperNPC 通过 **`/app/scripts/bailian-memory.py`** 接入阿里云百炼记忆
 | 主要依赖 | Compose BOM + Material3、Room 2.7.0（KSP）、Retrofit 2.12.0 + OkHttp 4.10.0 + Moshi 1.15.2、coroutines、Roborazzi 1.59.0、Robolectric 4.16.1 |
 | CNB 仓库 | `cnb.cool/XMZZUZHI/womenhealth-app-kaifa` |
 | GitHub 镜像 | `github.com/xiaomizhoubaobei/womenhealth-app`（`main: push` 时 git-sync 自动同步） |
-| GitCode 同步 | `sync-to-coding.yml` 以 SSH（用户 xiaomizhou）在 main push 时同步 |
 
 应用为女性健康追踪工具：经期记录、周期阶段识别（月经期 / 卵泡期 / 易孕期 / 黄体期）、经期与排卵预测、趋势图表、AI 健康分析与在线咨询（数据匿名化后调用 Gemini）、每日健康追踪（饮水 / 睡眠 / 保暖 / 温宫调理）、基础体温（BBT）与体重记录、健康知识百科与辟谣。双使用模式：避孕模式（`CONTRACEPTION`）与备孕模式。
 
@@ -183,8 +181,7 @@ womenhealth-app-kaifa/
 ├── .cnb.yml                        # CNB 流水线（构建 / 发版 / GitHub 同步 / vscode 开发环境）
 ├── .cnb/web_trigger.yml            # main 分支「手动构建 APK」按钮
 ├── .github/workflows/
-│   ├── build-and-release.yml       # GitHub 侧构建发版（JDK 17 temurin）
-│   └── sync-to-coding.yml          # 同步 GitCode
+│   └── build-and-release.yml       # GitHub 侧构建发版（JDK 17 temurin）
 ├── CHANGELOG.md                     # Conventional Commits 格式变更日志（tag 发版时生成）
 ├── gradle/libs.versions.toml        # 版本目录：所有依赖/插件版本唯一入口
 ├── gradle.properties                # Gradle/JVM 参数 + 本地签名占位配置 + 签名开关
@@ -258,8 +255,7 @@ CI 构建：
 | `.cnb.yml` `tag_push` build-and-release | 打 tag | 构建 + apksigner 证书强校验 + Release + APK 附件 |
 | `.cnb.yml` `web_trigger_build_apk` | main 分支按钮「手动构建 APK」 | 完整构建链（不含发版阶段） |
 | `.cnb.yml` `vscode` | NPC 开发环境 | AI CLI / 系统依赖安装 |
-| `.github/workflows/build-and-release.yml` | main push（构建文件路径）/ 手动 | GitHub 侧构建发版 |
-| `.github/workflows/sync-to-coding.yml` | main push / 手动 | SSH 同步 GitCode（xiaomizhou） |
+| `.github/workflows/build-and-release.yml` | tag push（`v*`）/ 手动 | GitHub 侧构建发版，首步 `step-security/harden-runner`（SHA 钉死，`egress-policy: audit`）；发版前 `ci-evidence-pack` 打证据包（APK + release notes + 构建输入，确定性打包 + cosign keyless 签名 + 包外 sha256 锚点），随 Release 分发 |
 
 > 本表须与实际文件保持一致：新增 / 删除流水线时同步更新本节。
 

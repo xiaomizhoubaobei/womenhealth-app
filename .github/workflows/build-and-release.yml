@@ -2,12 +2,8 @@ name: 构建并发布 APK
 
 on:
   push:
-    branches: [ main ]
-    paths:
-      - 'app/src/**'
-      - 'app/build.gradle*'
-      - 'gradle.properties'
-      - 'gradle/**'
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 env:
@@ -19,8 +15,16 @@ jobs:
 
     permissions:
       contents: write
+      id-token: write   # 为签名所必需（ci-evidence-pack cosign keyless）
+      actions: read
 
     steps:
+      # 0. 安全加固
+      - name: 加固运行器
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+
       - name: 检出代码
         uses: actions/checkout@v4
         with:
@@ -145,16 +149,6 @@ jobs:
 
           echo "cert_sha256=$CERT_SHA256" >> $GITHUB_OUTPUT
 
-      - name: 检查 Tag 是否已存在
-        id: check_tag
-        run: |
-          TAG="v${{ steps.version.outputs.version_name }}"
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-          fi
-
       - name: 生成 Release 说明（仅用户可见变更）
         id: release_notes
         run: |
@@ -204,8 +198,40 @@ jobs:
           echo -e "$NOTES" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
+          # 落盘 release_notes.md：证据包按文件收集正文，Release 正文从同一份文件渲染
+          echo -e "$NOTES" > release_notes.md
+
+      # 9. 生成证据包（ci-evidence-pack）
+      #
+      # 引用方式：钉到 commit SHA 而不是 @main。浮动引用会让「本次跑的到底是哪一版」
+      # 永远说不清，出了事故也无法回放；@main 还会让上游任何一次提交直接进入本作业
+      # （本作业持有 contents: write + id-token: write）。
+      #
+      # 契约要点（改之前先读上游 action.yml）：
+      #   1) include 必填，留空会让打包脚本直接失败，而不是产出一个空包；
+      #   2) 输出目录 ≠ 上传目录：签名产物路径只能从 steps.evidence.outputs.* 取，
+      #      手拼文件名会在上游改名时静默缺件；
+      #   3) 签名产物是 cosign v3 的 .sigstore.json 单文件，.sig + .crt 双文件形态已废弃。
+      - name: 生成证据包
+        id: evidence
+        uses: xiaomizhoubaobei/ci-evidence-pack@53216365066a9fe64de178ab0184539ad253e355 # v0.0.2
+        with:
+          # 收集范围：APK 产物 + 发布正文 + 构建输入清单（依赖目录与版本文件，
+          # 对应参考仓库的 metadata.yaml + requirements.txt）
+          include: |
+            app/build/outputs/apk/release/LuminCore-v${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.apk
+            release_notes.md
+            gradle/libs.versions.toml
+            app/build.gradle.kts
+          out-dir: _evidence_dist
+          sbom: auto
+          # 包外锚点：sha256 登记到包外台账，随 Release 一起分发供下游核对。
+          anchor-file: _anchor/anchor.txt
+          expect-repo: ${{ github.repository }}
+          # 自检不通过即红：发出一份自己都不信的包，比不发更糟。
+          fail-on-invalid: true
+
       - name: 创建 GitHub Release
-        if: steps.check_tag.outputs.exists == 'false'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.version_name }}
@@ -227,9 +253,37 @@ jobs:
             | **APK SHA-256** | `${{ steps.checksum.outputs.sha256 }}` |
 
             ✅ 已启用证书指纹强校验
-            ✅ 证书有效期至 2126-02-17
+            ✅ 证书有效期至 2126-11-09
             ✅ CI 将拒绝任何非受信任签名
+
+            ---
+
+            ## 📦 CI 证据包说明
+
+            本 Release 包含以下文件：
+
+            - **APK**: 正式签名构建产物
+            - **evidence-\*.tar.gz**: CI 证据包（确定性打包 + 严格 manifest + SBOM）
+            - **evidence-\*.tar.gz.sigstore.json**: cosign v3 签名 bundle（keyless，OIDC 短期证书）
+            - **anchor.txt**: 证据包的包外 sha256 台账
+
+            证据包 sha256：`${{ steps.evidence.outputs.bundle-sha256 }}`
+
+            验签时请用 `--certificate-identity` 做**全等**匹配，核对身份为
+            `https://github.com/${{ github.repository }}/.github/workflows/build-and-release.yml@${{ github.ref }}`
+            （tag 触发时 `${{ github.ref }}` 即 `refs/tags/<本次 tag>`）：
+
+            ```bash
+            cosign verify-blob \
+              --bundle evidence-*.tar.gz.sigstore.json \
+              --certificate-identity 'https://github.com/${{ github.repository }}/.github/workflows/build-and-release.yml@${{ github.ref }}' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              evidence-*.tar.gz
+            ```
           files: |
             app/build/outputs/apk/release/LuminCore-v${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.apk
+            ${{ steps.evidence.outputs.bundle-path }}
+            ${{ steps.evidence.outputs.signature-bundle }}
+            ${{ steps.evidence.outputs.anchor-file }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
