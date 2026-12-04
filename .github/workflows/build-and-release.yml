@@ -181,22 +181,36 @@ jobs:
 
           COMMITS=$(echo "$COMMITS" | sort -u)
 
+          # 用户只关心功能与真实体验修复；CI / 构建 / 发版等内部细节不暴露给用户。
+          # 按提交 subject 中的内部关键词过滤（大小写不敏感），避免 release 说明
+          # 变成开发日志。关键词命中即整条丢弃，不进入 FEATURES / FIXES。
+          INTERNAL_RE='(ci|cnb|build|gradle|pipeline|workflow|action|sign|signing|keystore|apksigner|storeFile|BuildConfig|GEMINI_API_KEY|GPG|sha256|SHA|tag|release|changelog|release_notes|GITHUB_OUTPUT|GITHUB_PATH|mirror|镜像|限流|429|依赖|仓库源|流水线|签名|证书|构建|发版|门禁|插件|适配 Gradle|replace|settings.gradle|versionCode|docs|readme|文档|chore|refactor|test|style|perf|lint|格式化|乱码|rename|重命名|secrets.h|env.example|trigger|vscode|sudo|DISCUSSION_TEMPLATE|discussions|api_trigger|web_trigger|分支配置|清单配置|开发计划|初始化项目|sync app|同步最新APP|同步源码|应用主程序|添加Android女性健康应用主程序)'
+          is_internal() {
+            echo "$1" | grep -Eiq "$INTERNAL_RE"
+          }
+
           FEATURES=""
           FIXES=""
 
           while IFS= read -r line; do
+            # 去掉 Conventional Commits 前缀（含 scope），只保留描述文案
+            subject=$(echo "$line" | sed -E 's/^[a-z]+(\([^)]*\))?!?: //')
+            # 内部变更整条忽略
+            if is_internal "$subject"; then
+              continue
+            fi
             case "$line" in
               feat\(*:*)
-                FEATURES="${FEATURES}- $(echo "$line" | sed -E 's/^feat\(([^)]+)\): //')"
-                ;;
-              fix\(*:*)
-                FIXES="${FIXES}- $(echo "$line" | sed -E 's/^fix\(([^)]+)\): //')"
+                FEATURES="${FEATURES}- ${subject}\n"
                 ;;
               feat:*)
-                FEATURES="${FEATURES}- ${line#*: }"
+                FEATURES="${FEATURES}- ${subject}\n"
+                ;;
+              fix\(*:*)
+                FIXES="${FIXES}- ${subject}\n"
                 ;;
               fix:*)
-                FIXES="${FIXES}- ${line#*: }"
+                FIXES="${FIXES}- ${subject}\n"
                 ;;
               *)
                 # 忽略 chore/docs/refactor/ci/perf/test/style 等内部变更
