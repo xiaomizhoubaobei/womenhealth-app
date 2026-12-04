@@ -1,5 +1,15 @@
 # LuminCore (女性智能健康助手)
 
+![版本](https://img.shields.io/badge/版本-0.0.2-brightgreen)
+![平台](https://img.shields.io/badge/平台-Android-blue)
+![仓库大小](https://img.shields.io/github/repo-size/xiaomizhoubaobei/womenhealth-app)
+![提交活动](https://img.shields.io/github/commit-activity/w/xiaomizhoubaobei/womenhealth-app)
+![语言](https://img.shields.io/badge/语言-Kotlin-orange)
+![许可证](https://img.shields.io/badge/许可证-自定义许可证-yellow)
+![API](https://img.shields.io/badge/API-24%2B-green)
+![状态](https://img.shields.io/badge/状态-活跃开发中-success)
+![GitHub last commit](https://img.shields.io/github/last-commit/xiaomizhoubaobei/womenhealth-app)
+
 LuminCore 是一款专注于女性智能生理期管理、周期状态预测与AI健康分析的 Android 应用程序。
 
 ## ✨ 核心特性 (Features)
