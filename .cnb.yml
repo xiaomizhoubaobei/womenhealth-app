@@ -276,6 +276,18 @@ main:
       stages: *android_build_stages
 
 # ------------------------------------------
+# API 触发（api_trigger）：手动/CI 触发验证构建
+# 与 tag_push 复用同一构建阶段锚点；不创建 Release（tag_push 专属）
+# ------------------------------------------
+api_trigger:
+  - name: build-apk
+    imports:
+      - https://cnb.cool/XMZZUZHI/key/-/blob/main/Android.yml
+    docker: *docker_build_template
+    # 复用 tag_push 的构建阶段锚点；Release 专属 stage 由 if: [ "$CNB_EVENT" = "tag_push" ] 门控自动跳过
+    stages: *android_build_stages
+
+# ------------------------------------------
 # Tag 推送：自动构建并创建 Release
 # 任意分支推送 Tag 时触发，Release 相关阶段通过 if 条件自动执行
 # ------------------------------------------
