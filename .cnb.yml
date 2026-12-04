@@ -78,19 +78,24 @@ env:
 
   - name: Ensure apksigner available
     script: |
-      if ! command -v apksigner &>/dev/null; then
-        BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1 | xargs -r dirname)
-        if [ -z "$BUILD_TOOLS" ]; then
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;34.0.0"
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
-        fi
-        export PATH="$BUILD_TOOLS:$PATH"
+      # 兼容 GitHub Actions（GITHUB_PATH 文件）与 CNB（GITHUB_PATH 为空，走 exports 导出）
+      BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1 | xargs -r dirname)
+      if [ -z "$BUILD_TOOLS" ]; then
+        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;34.0.0"
+        BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+      fi
+      export PATH="$BUILD_TOOLS:$PATH"
+      if [ -n "$GITHUB_PATH" ]; then
         echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
       fi
       apksigner --version
+    exports:
+      BUILD_TOOLS: BUILD_TOOLS
 
   - name: Verify APK signature
     script: |
+      # CNB stage 间不共享 export，靠上一 stage 的 exports 注入；GitHub Actions 下为空则跳过
+      export PATH="${BUILD_TOOLS:+$BUILD_TOOLS:}$PATH"
       APK="app/build/outputs/apk/release/app-release.apk"
       apksigner verify --print-certs "$APK"
 
