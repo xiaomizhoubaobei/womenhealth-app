@@ -26,7 +26,7 @@
   - 修改构建配置（`app/build.gradle.kts`、`gradle.properties`、`settings.gradle.kts`、`gradle/libs.versions.toml`）时，务必本地跑一次完整编译，避免 CI 排错往返。
 
 ### 1.5 签名与提交推送约束
-- **代码仓库签名**：CNB 平台默认提供签名器；若平台开启了 commit 签名，按组织约定以触发者本人 GPG 密钥签名为准。**注意：本仓库根目录没有 `install_gpg_keys.sh`**（那是其它仓库的部署脚本），不要凭空引用；签名异常时先核对 `user.name` / `user.email` 是否与 CNB 账号一致。
+- **代码仓库签名**：CNB 平台默认提供签名器；若平台开启了 commit 签名，按组织约定以触发者本人 GPG 密钥签名为准。**本人密钥签名环境**：根目录 `install_gpg_keys.sh`（自包含幂等脚本，从密钥分发 API 拉取私钥并完成导入 / 信任 / 签名接管 / 提交身份统一，需注入 `GPG_KEY` 私钥解锁短语）；它生成的 `/tmp/gpg-wrapper.sh` 被 git 配置引用，`/tmp` 清理后配置悬空即签名失效——签名异常时先核对 `user.name` / `user.email` 是否与 CNB 账号一致，再重跑该脚本。
 - **APK 签名是本仓库真正的签名链路**（详见 9.5）：Release 构建统一使用从 COS 下载的 `release.keystore`，CI 用 `apksigner` 校验证书 SHA-256 与 `EXPECTED_SIGNING_CERT_SHA256` 一致，任何本地签名配置不得替代该链路。
 - **签名未通过即禁止 push 发版动作**：构建 / Release 相关 commit 推送前，确认 CI 构建通过（`main` push 后查看流水线）。
 
