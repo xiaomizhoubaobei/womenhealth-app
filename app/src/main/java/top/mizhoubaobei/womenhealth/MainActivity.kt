@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Lock
 import top.mizhoubaobei.womenhealth.domain.util.BiometricHelper
 import top.mizhoubaobei.womenhealth.domain.util.SecurePrefs
 import top.mizhoubaobei.womenhealth.domain.repository.PeriodRepository
+import top.mizhoubaobei.womenhealth.utils.CrashDiag
 import javax.inject.Inject
 import java.time.LocalDate
 import androidx.compose.runtime.collectAsState
@@ -40,12 +41,19 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashDiag.log("MainActivity.onCreate start")
         enableEdgeToEdge()
 
         window.decorView.filterTouchesWhenObscured = true // 防 Tapjacking 劫持
-        
-        val prefs = SecurePrefs.get(this, "women_health_prefs")
+
+        val prefs = try {
+            SecurePrefs.get(this, "women_health_prefs")
+        } catch (t: Throwable) {
+            CrashDiag.logError("MainActivity: SecurePrefs.get crashed", t)
+            throw t
+        }
         val hasInitiallyAgreed = prefs.getBoolean("has_agreed_compliance", false)
+        CrashDiag.log("MainActivity hasInitiallyAgreed=$hasInitiallyAgreed")
         if (hasInitiallyAgreed) {
             initializeAppFeatures()
         }
@@ -54,7 +62,13 @@ class MainActivity : FragmentActivity() {
             val recordsResource by periodRepository.allRecords.collectAsState(initial = top.mizhoubaobei.womenhealth.data.Resource.Loading)
             val records = (recordsResource as? top.mizhoubaobei.womenhealth.data.Resource.Success)?.data ?: emptyList()
             
-            val today = LocalDate.now()
+            val today = try {
+                LocalDate.now().also { CrashDiag.log("MainActivity LocalDate.now ok") }
+            } catch (t: Throwable) {
+                // java.time 在 API 26 以下缺失，此处记录以确认闪退根因
+                CrashDiag.logError("MainActivity LocalDate.now failed (java.time desugaring?)", t)
+                throw t
+            }
             val isPeriodMode = records.any { rec ->
                 val end = rec.endDate ?: rec.startDate.plusDays(4)
                 !today.isBefore(rec.startDate) && !today.isAfter(end)
@@ -106,6 +120,7 @@ class MainActivity : FragmentActivity() {
                     }
 
                     if (isUnlocked) {
+                        CrashDiag.log("MainActivity navigating to AppNavigation")
                         AppNavigation(modifier = Modifier.fillMaxSize())
                     } else {
                         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -138,7 +153,14 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun initializeAppFeatures() {
-        top.mizhoubaobei.womenhealth.domain.util.NotificationHelper.createNotificationChannel(this)
-        top.mizhoubaobei.womenhealth.domain.util.ScheduleHelper.scheduleMorningWeather(this)
+        CrashDiag.log("initializeAppFeatures start")
+        try {
+            top.mizhoubaobei.womenhealth.domain.util.NotificationHelper.createNotificationChannel(this)
+            CrashDiag.log("NotificationChannel created")
+            top.mizhoubaobei.womenhealth.domain.util.ScheduleHelper.scheduleMorningWeather(this)
+            CrashDiag.log("WorkManager schedule done")
+        } catch (t: Throwable) {
+            CrashDiag.logError("initializeAppFeatures failed", t)
+        }
     }
 }
