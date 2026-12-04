@@ -150,7 +150,20 @@ jobs:
             | head -1 \
             | awk '{print $NF}')
 
+          CERT_HOLDER=$(apksigner verify --print-certs "$APK" \
+            | grep "Signer #1 certificate DN:" \
+            | head -1 \
+            | sed 's/^.*DN: //')
+
+          CERT_EXPIRY=$(apksigner verify --print-certs "$APK" \
+            | grep "Signer #1 certificate DN:" -A 5 \
+            | grep "Expires:" \
+            | head -1 \
+            | sed 's/^.*Expires: //')
+
           echo "cert_sha256=$CERT_SHA256" >> $GITHUB_OUTPUT
+          echo "cert_holder=$CERT_HOLDER" >> $GITHUB_OUTPUT
+          echo "cert_expiry=$CERT_EXPIRY" >> $GITHUB_OUTPUT
 
       - name: 生成 Release 说明（仅用户可见变更）
         id: release_notes
@@ -251,12 +264,12 @@ jobs:
             | 项目 | 值 |
             |----|----|
             | **签名别名** | `LuminCore` |
-            | **证书持有者** | `CN=qixiaoxin, L=Shanghai, C=CN` |
+            | **证书持有者** | `${{ steps.checksum.outputs.cert_holder }}` |
             | **证书 SHA-256** | `${{ steps.checksum.outputs.cert_sha256 }}` |
             | **APK SHA-256** | `${{ steps.checksum.outputs.sha256 }}` |
 
             ✅ 已启用证书指纹强校验
-            ✅ 证书有效期至 2126-11-09
+            ✅ 证书有效期至 `${{ steps.checksum.outputs.cert_expiry }}`
             ✅ CI 将拒绝任何非受信任签名
 
             ---
