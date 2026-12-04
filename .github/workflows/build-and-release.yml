@@ -218,7 +218,9 @@ jobs:
           echo "EOF" >> $GITHUB_OUTPUT
 
           # 落盘 release_notes.md：证据包按文件收集正文，Release 正文从同一份文件渲染
+          # 末尾安全声明需与 Release body 模板保持一致
           echo -e "$NOTES" > release_notes.md
+          echo -e "\n> 💡 本应用提供的健康分析与建议仅供参考，不可作为医学诊断依据。" >> release_notes.md
 
       # 9. 生成证据包（ci-evidence-pack）
       #
@@ -260,45 +262,7 @@ jobs:
           body: |
             ${{ steps.release_notes.outputs.notes }}
 
-            ---
-
-            ## 🔐 APK 签名与完整性校验
-
-            | 项目 | 值 |
-            |----|----|
-            | **签名别名** | `LuminCore` |
-            | **证书持有者** | `${{ steps.checksum.outputs.cert_holder }}` |
-            | **证书 SHA-256** | `${{ steps.checksum.outputs.cert_sha256 }}` |
-            | **APK SHA-256** | `${{ steps.checksum.outputs.sha256 }}` |
-
-            ✅ 已启用证书指纹强校验
-            ✅ 证书有效期至 `${{ steps.checksum.outputs.cert_expiry }}`
-            ✅ CI 将拒绝任何非受信任签名
-
-            ---
-
-            ## 📦 CI 证据包说明
-
-            本 Release 包含以下文件：
-
-            - **APK**: 正式签名构建产物
-            - **evidence-\*.tar.gz**: CI 证据包（确定性打包 + 严格 manifest + SBOM）
-            - **evidence-\*.tar.gz.sigstore.json**: cosign v3 签名 bundle（keyless，OIDC 短期证书）
-            - **anchor.txt**: 证据包的包外 sha256 台账
-
-            证据包 sha256：`${{ steps.evidence.outputs.bundle-sha256 }}`
-
-            验签时请用 `--certificate-identity` 做**全等**匹配，核对身份为
-            `https://github.com/${{ github.repository }}/.github/workflows/build-and-release.yml@${{ github.ref }}`
-            （tag 触发时 `${{ github.ref }}` 即 `refs/tags/<本次 tag>`）：
-
-            ```bash
-            cosign verify-blob \
-              --bundle evidence-*.tar.gz.sigstore.json \
-              --certificate-identity 'https://github.com/${{ github.repository }}/.github/workflows/build-and-release.yml@${{ github.ref }}' \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              evidence-*.tar.gz
-            ```
+            > 💡 本应用提供的健康分析与建议仅供参考，不可作为医学诊断依据。
           files: |
             app/build/outputs/apk/release/LuminCore-v${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.apk
             ${{ steps.evidence.outputs.bundle-path }}
