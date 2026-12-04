@@ -168,7 +168,10 @@ jobs:
       - name: 生成 Release 说明（仅用户可见变更）
         id: release_notes
         run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          # tag 触发构建时 HEAD 即 tag 本身，describe 找到的是本次 tag，
+          # 会得到空 range 落占位文案；改从 HEAD^ 取历史 tag。
+          # 无历史 tag（首版发布）时全量取提交。
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
 
           if [ -z "$PREV_TAG" ]; then
             COMMITS=$(git log --no-merges --pretty=format:"%s")
