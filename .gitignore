@@ -18,6 +18,9 @@ debug.keystore
 .codebuddy/
 skills-lock.json
 
+# 构建产物
+app/build/
+build/
 
 # 签名密钥库（CI 从 COS下载，本地构建自持，禁止入库）
 app/release.keystore
