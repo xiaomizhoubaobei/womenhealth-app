@@ -34,7 +34,9 @@ class TrackerViewModel @Inject constructor(
     fun fetchAIGreeting(timeContext: String, holidayContext: String, behaviorContext: String = "", lightContext: String = "") {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
+                top.mizhoubaobei.womenhealth.utils.CrashReporter.breadcrumb("TrackerViewModel.fetchAIGreeting: 即将加载 native 库")
                 val sparkAppId = top.mizhoubaobei.womenhealth.utils.NativeSecure.getAppId()
+                top.mizhoubaobei.womenhealth.utils.CrashReporter.breadcrumb("TrackerViewModel.fetchAIGreeting: native 库加载成功")
                 val host = "spark-api.xf-yun.com"
                 val path = "/v1.1/chat"
                 val queryParams = top.mizhoubaobei.womenhealth.utils.NativeSecure.getAuthQuery(host, path)

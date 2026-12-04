@@ -29,6 +29,7 @@ import top.mizhoubaobei.womenhealth.domain.util.BiometricHelper
 import top.mizhoubaobei.womenhealth.domain.util.SecurePrefs
 import top.mizhoubaobei.womenhealth.domain.repository.PeriodRepository
 import top.mizhoubaobei.womenhealth.utils.CrashDiag
+import top.mizhoubaobei.womenhealth.utils.CrashReporter
 import javax.inject.Inject
 import java.time.LocalDate
 import androidx.compose.runtime.collectAsState
@@ -42,6 +43,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashDiag.log("MainActivity.onCreate start")
+        CrashReporter.breadcrumb("MainActivity.onCreate: 进入")
         enableEdgeToEdge()
 
         window.decorView.filterTouchesWhenObscured = true // 防 Tapjacking 劫持
@@ -59,6 +61,7 @@ class MainActivity : FragmentActivity() {
         }
         
         setContent {
+            CrashReporter.breadcrumb("MainActivity.onCreate: setContent 进入")
             val recordsResource by periodRepository.allRecords.collectAsState(initial = top.mizhoubaobei.womenhealth.data.Resource.Loading)
             val records = (recordsResource as? top.mizhoubaobei.womenhealth.data.Resource.Success)?.data ?: emptyList()
             

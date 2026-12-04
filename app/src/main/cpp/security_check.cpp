@@ -4,8 +4,31 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <signal.h>
+#include <android/log.h>
+#include <time.h>
+
+// 诊断日志：进程被安全检查杀死前，先在 logcat 留下死因（tag: LUMIN_SEC），
+// 否则 SIGKILL 静默杀进程时没有任何线索可查。
+#define SEC_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "LUMIN_SEC", __VA_ARGS__)
+
+// 死因落盘：SIGKILL 杀进程后 logcat 可能来不及看，写文件兜底。
+// 路径为 APP 专属外部目录（无需存储权限），系统文件管理器可直接打开：
+//   Android/data/top.mizhoubaobei.womenhealth/files/lumin_sec.log
+static void sec_log_file(const char* text) {
+    FILE* f = fopen("/storage/emulated/0/Android/data/top.mizhoubaobei.womenhealth/files/lumin_sec.log", "a");
+    if (f) {
+        fprintf(f, "%ld %s\n", (long)time(NULL), text);
+        fclose(f);
+    }
+}
 
 static volatile bool g_is_compromised = false;
+
+static void flag_compromised(const char* reason) {
+    SEC_LOGI("environment flagged compromised: %s", reason);
+    sec_log_file(reason);
+    g_is_compromised = true;
+}
 
 // 检查关键函数首指令是否被 Inline Hook 框架 (Dobby / Frida Gum / Substrate / ShadowHook) 篡改
 __attribute__((always_inline)) static inline bool check_inline_hook_prologue(const void* func_addr) {
@@ -45,6 +68,7 @@ bool is_environment_compromised() {
 
 void force_terminate_if_compromised() {
     if (g_is_compromised) {
+        SEC_LOGI("terminating process now (SIGKILL)");
         sys_kill(sys_getpid(), SIGKILL);
         sys_exit_group(0);
     }
@@ -57,7 +81,7 @@ void check_environment() {
         check_inline_hook_prologue((const void*)&fopen) ||
         check_inline_hook_prologue((const void*)&getpid) ||
         check_inline_hook_prologue((const void*)&kill)) {
-        g_is_compromised = true;
+        flag_compromised("inline hook prologue detected");
         return;
     }
 
@@ -81,7 +105,7 @@ void check_environment() {
     };
     for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
         if (sys_faccessat(paths[i], F_OK) == 0) {
-            g_is_compromised = true;
+            flag_compromised("root path detected");
             return;
         }
     }
@@ -94,7 +118,7 @@ void check_environment() {
     };
     for (size_t i = 0; i < sizeof(emu_paths) / sizeof(emu_paths[0]); i++) {
         if (sys_faccessat(emu_paths[i], F_OK) == 0) {
-            g_is_compromised = true;
+            flag_compromised("emulator pipe detected");
             return;
         }
     }
@@ -115,7 +139,7 @@ void check_environment() {
                     if (line_len >= 10 && raw_strncmp(line, "TracerPid:", 10) == 0) {
                         int tracerPid = raw_atoi(line + 10);
                         if (tracerPid != 0) {
-                            g_is_compromised = true;
+                            flag_compromised("debugger (TracerPid) detected");
                             return;
                         }
                         break;
@@ -166,7 +190,7 @@ void check_environment() {
                     for (size_t k = 0; k < sizeof(hook_keywords) / sizeof(hook_keywords[0]); k++) {
                         if (raw_contains_ci(line, line_len, hook_keywords[k])) {
                             sys_close((int)maps_fd);
-                            g_is_compromised = true;
+                            flag_compromised("hook framework keyword in maps");
                             return;
                         }
                     }
@@ -196,7 +220,7 @@ void check_environment() {
             if (raw_contains_ci(buf, (size_t)n, "magisk") ||
                 raw_contains_ci(buf, (size_t)n, "kernelsu") ||
                 raw_contains_ci(buf, (size_t)n, "apatch")) {
-                g_is_compromised = true;
+                flag_compromised("root mount traces in mountinfo");
                 return;
             }
         }

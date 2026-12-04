@@ -165,7 +165,9 @@ class AnalysisViewModel @Inject constructor(
                 val finalInsights = insights.take(5)
                 var aiSummary: String? = null
                 
+                top.mizhoubaobei.womenhealth.utils.CrashReporter.breadcrumb("AnalysisViewModel: 即将加载 native 库")
                 val sparkAppId = NativeSecure.getAppId()
+                top.mizhoubaobei.womenhealth.utils.CrashReporter.breadcrumb("AnalysisViewModel: native 库加载成功")
                 
                 val host = "spark-api.xf-yun.com"
                 val path = "/v1.1/chat"
