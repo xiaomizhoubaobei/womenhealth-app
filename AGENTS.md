@@ -140,7 +140,7 @@ SuperNPC 通过 **`/app/scripts/bailian-memory.py`** 接入阿里云百炼记忆
 | --- | --- |
 | 名称 | LuminCore（应用名 `top.mizhoubaobei.womenhealth`） |
 | 类型 | Android 原生应用（Kotlin + Jetpack Compose） |
-| 版本 | versionName 1.0 / versionCode 1（发版 tag：`v1.0`） |
+| 版本 | versionName 0.0.2 / versionCode 2（发版 tag：`v0.0.2`） |
 | 作者 | 祁筱欣（RELEASE_KEY_DNAME：CN=祁筱欣, L=徐汇区, ST=上海市, C=CN） |
 | SDK 范围 | minSdk 24 / targetSdk 36 / compileSdk 36（release.minorApiLevel=1） |
 | Java 兼容 | 11 |
