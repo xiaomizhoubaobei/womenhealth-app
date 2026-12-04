@@ -24,29 +24,29 @@ jobs:
     steps:
       # 0. 安全加固
       - name: 加固运行器
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: 设置 JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: 设置 Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
 
       - name: 赋予 gradlew 执行权限
         run: chmod +x ./gradlew
 
       - name: 缓存 Gradle 依赖
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
@@ -248,7 +248,7 @@ jobs:
           fail-on-invalid: true
 
       - name: 创建 GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@79ade1b0108a09296cab4edce196ffe93c37fbdc # v3
         with:
           tag_name: v${{ steps.version.outputs.version_name }}
           name: Release v${{ steps.version.outputs.version_name }}
