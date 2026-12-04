@@ -288,16 +288,16 @@ main:
       stages: *android_build_stages
 
 # ------------------------------------------
-# Tag 推送：自动构建并创建 Release
-# 任意分支推送 Tag 时触发，Release 相关阶段通过 if 条件自动执行
+# Tag 推送：已禁用 APK 自动构建
+# Tag 仅用于版本标记，APK 构建与发布统一走 GitHub Actions
 # ------------------------------------------
-$:
-  tag_push:
-    - name: build-and-release-on-tag
-      imports:
-        - https://cnb.cool/XMZZUZHI/key/-/blob/main/Android.yml
-      docker: *docker_build_template
-      stages: *android_build_stages
+# $:
+#   tag_push:
+#     - name: build-and-release-on-tag
+#       imports:
+#         - https://cnb.cool/XMZZUZHI/key/-/blob/main/Android.yml
+#       docker: *docker_build_template
+#       stages: *android_build_stages
 
 # ==========================================
 # 第四部分：开发环境配置
