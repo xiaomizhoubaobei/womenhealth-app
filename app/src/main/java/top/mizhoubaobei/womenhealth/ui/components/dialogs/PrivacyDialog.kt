@@ -21,7 +21,7 @@ fun PrivacyDialog(
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth(0.9f).fillMaxHeight(0.85f),
             title = {
-                Text("妙周期 隐私协议", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("LuminCore 隐私协议", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             },
             text = {
                 Column(
@@ -32,7 +32,7 @@ fun PrivacyDialog(
                     HtmlText(
                         html = """
                             <p><b>最后更新时间：2026年8月17日</b></p>
-                            <p>欢迎使用「妙周期 (Women Health)」。我们深知生理期、基础体温、心情记录等数据对您而言是极其私密的核心隐私。因此，我们确立了<b>【离线优先、本地加密、不索取无关权限】</b>的最高隐私保护原则。</p>
+                            <p>欢迎使用「LuminCore」。我们深知生理期、基础体温、心情记录等数据对您而言是极其私密的核心隐私。因此，我们确立了<b>【离线优先、本地加密、不索取无关权限】</b>的最高隐私保护原则。</p>
                             <h3>1. 数据存储与加密</h3>
                             <p>您的所有经期、体温、体重、心情等记录数据均<b>【仅保存在您当前使用的设备本地】</b>，我们没有设置任何云端中心服务器来收集您的健康数据。所有本地存入的数据均通过 AES-256 高强度金融级加密标准存放在底层数据库中。除非获得您设备的解锁权限，否则任何第三方均无法窃取您的记录内容。</p>
                             <h3>2. 生物特征解锁</h3>

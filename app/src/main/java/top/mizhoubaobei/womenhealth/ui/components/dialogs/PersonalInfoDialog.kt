@@ -31,7 +31,7 @@ fun PersonalInfoDialog(
                 ) {
                     HtmlText(
                         html = """
-                            <p><b>应用名称：</b>妙周期 (Women Health)</p>
+                            <p><b>应用名称：</b>LuminCore</p>
                             <p>本应用秉持<b>“绝对离线、本地优先”</b>的原则，以下所有数据均<b>仅保存在您设备本地，绝不上传至任何云端服务器</b>。</p>
                             
                             <h3>1. 基础生理健康数据</h3>

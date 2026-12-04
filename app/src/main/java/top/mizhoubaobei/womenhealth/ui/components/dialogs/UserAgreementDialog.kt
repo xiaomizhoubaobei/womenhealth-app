@@ -21,7 +21,7 @@ fun UserAgreementDialog(
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth(0.9f).fillMaxHeight(0.85f),
             title = {
-                Text("妙周期 用户协议", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("LuminCore 用户协议", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             },
             text = {
                 Column(
@@ -32,7 +32,7 @@ fun UserAgreementDialog(
                     HtmlText(
                         html = """
                             <p><b>最后更新时间：2026年8月17日</b></p>
-                            <p>欢迎您使用「妙周期 (Women Health)」。请您在使用前仔细阅读并充分理解以下条款：</p>
+                            <p>欢迎您使用「LuminCore」。请您在使用前仔细阅读并充分理解以下条款：</p>
                             <h3>1. 服务说明与医疗免责声明（重要）</h3>
                             <p>本应用提供生理期记录、周期预测、症状打卡与科普资讯等辅助工具功能。</p>
                             <p><font color="#D32F2F"><b>⚠️ 本应用生成的所有预测数据（如下次月经、排卵期、易孕期等）及内置的生理学堂知识，【仅供您日常参考，不构成任何专业的医疗建议、诊断或治疗方案】。</b></font></p>

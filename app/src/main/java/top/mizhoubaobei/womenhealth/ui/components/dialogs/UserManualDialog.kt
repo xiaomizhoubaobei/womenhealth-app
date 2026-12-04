@@ -21,7 +21,7 @@ fun UserManualDialog(
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth(0.9f).fillMaxHeight(0.85f),
             title = {
-                Text("妙周期 用户文档", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("LuminCore 用户文档", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             },
             text = {
                 Column(
@@ -31,7 +31,7 @@ fun UserManualDialog(
                 ) {
                     HtmlText(
                         html = """
-                            <p><b>欢迎使用妙周期 (Women Health)</b></p>
+                            <p><b>欢迎使用LuminCore</b></p>
                             <p>这是一款专注于女性健康、经期追踪及症状记录的隐私优先应用。以下是主要功能的使用指南：</p>
                             
                             <h3>1. 经期记录与预测 (首页 & 日历)</h3>

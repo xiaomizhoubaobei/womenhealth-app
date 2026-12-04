@@ -476,7 +476,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "妙周期 (Women Health)",
+                            text = "LuminCore",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )

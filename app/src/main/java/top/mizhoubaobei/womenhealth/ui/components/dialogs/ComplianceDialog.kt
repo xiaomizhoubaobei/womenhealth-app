@@ -89,7 +89,7 @@ fun ComplianceDialog(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "妙周期 (Women Health) 隐私安全与合规指引",
+                        text = "LuminCore 隐私安全与合规指引",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Medium
@@ -103,7 +103,7 @@ fun ComplianceDialog(
                         .verticalScroll(rememberScrollState())
                 ) {
                     Text(
-                        text = "感谢您信任并使用「妙周期」！我们十分重视您的个人信息与隐私安全。在您使用本应用前，请仔细阅读并充分理解《用户协议》和《隐私政策》各条款内容。",
+                        text = "感谢您信任并使用「LuminCore」！我们十分重视您的个人信息与隐私安全。在您使用本应用前，请仔细阅读并充分理解《用户协议》和《隐私政策》各条款内容。",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 20.sp
