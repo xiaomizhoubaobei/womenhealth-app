@@ -222,7 +222,7 @@ CI 构建：
   5. 生成 SHA256/SHA1/MD5 校验和；产物 release/LuminCore-v${VERSION}-${BUILD_NUMBER}.apk + latest 软链
 ```
 
-- **密钥库获取双端差异**：CNB 侧走 `tccli cos download`（`.cnb.yml` 的 `.keystore_download_stage` 锚点，通用构建与 PR 构建共用）；GitHub Actions 侧走 `secrets.RELEASE_KEYSTORE_BASE64` 还原，公网直链仅作兜底。
+- **密钥库获取双端同口径**：CNB 侧走 `tccli cos download`（`.cnb.yml` 的 `.keystore_download_stage` 锚点，通用构建与 PR 构建共用），凭证由密钥仓库注入 `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY`；GitHub Actions 侧首选同款 `tccli cos download` 凭证拉取，凭证来自仓库 Secrets `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY`，未注入时退回 `secrets.RELEASE_KEYSTORE_BASE64` 还原，公网直链仅作最后兜底。
 - **本地开发签名**：`gradle.properties` 里 `RELEASE_STORE_FILE=release.keystore` 等为占位（密码 `PLACEHOLDER`），本地构建 release 需自行提供 keystore，**严禁把真实密码提交进仓库**。
 - **签名版本规则**：minSdk 24 起 V2 已覆盖，故 V1 关闭以减体积；**V4 必须建立在 V2 或 V3 之上**，两者皆关时构建脚本自动兜底启用 V2 并 warn——调整开关时保留此兜底，勿绕过。
 - **发版流程**：任意分支打 tag（`${CNB_EVENT}=tag_push`）→ 构建 + 证书校验 + changelog（`cnbcool/changelog` 产出 `LATEST_CHANGELOG.md`）→ 按 `feat`/`fix` 分类生成 `RELEASE_NOTES.md` → `git:release` 建 Release → 挂 APK 附件。Release 标题直接取构建脚本从 `app/build.gradle.kts` 解析的 `versionName`（当前惯例 tag 形如 `v<versionName>`），**发版前先把版本号改好再打 tag**，避免 Release 标题与实际版本错位。

@@ -56,27 +56,57 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: 下载签名证书
-        # 密钥库所在 COS 桶（cnb-1329111128）已转私有，公网直链 403；
-        # GitHub 侧改用 RELEASE_KEYSTORE_BASE64 密钥还原，直链仅作兜底。
+        # 密钥库所在 COS 桶（cnb-1329111128）已转私有，公网直链 403。
+        # 与 CNB 侧（.cnb.yml .keystore_download_stage）保持同口径：首选 tccli 凭证拉取，
+        # 凭证来自仓库 Secrets TENCENT_SECRET_ID / TENCENT_SECRET_KEY；
+        # 未注入凭证时退回 RELEASE_KEYSTORE_BASE64 还原，公网直链仅作最后兜底。
         env:
+          TENCENT_SECRET_ID: ${{ secrets.TENCENT_SECRET_ID }}
+          TENCENT_SECRET_KEY: ${{ secrets.TENCENT_SECRET_KEY }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           set -e
-          rm -f app/release.keystore
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > app/release.keystore
-            echo "签名证书已从 RELEASE_KEYSTORE_BASE64 还原"
+          target=app/release.keystore
+          rm -f "$target"
+          bucket="${KEYSTORE_COS_BUCKET:-cnb-1329111128}"
+          region="${KEYSTORE_COS_REGION:-ap-guangzhou}"
+          cos_key="${KEYSTORE_COS_KEY:-release.keystore}"
+
+          # 首选：tccli 凭证拉取（tccli 读 TENCENTCLOUD_ 前缀，Secrets 名为 TENCENT_SECRET_*）
+          if [ -n "$TENCENT_SECRET_ID" ] && [ -n "$TENCENT_SECRET_KEY" ]; then
+            export TENCENTCLOUD_SECRET_ID="$TENCENT_SECRET_ID" TENCENTCLOUD_SECRET_KEY="$TENCENT_SECRET_KEY"
+            if ! command -v tccli >/dev/null 2>&1; then
+              # runner 自带 python3/pip；Ubuntu 24.04 为 PEP 668 外部管理环境，需 --break-system-packages
+              python3 -m pip install --user --break-system-packages -q tccli \
+                || pip3 install --user --break-system-packages -q tccli
+              export PATH="$HOME/.local/bin:$PATH"
+              echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            fi
+            # tccli cos download 失败时退出码仍为 0，不能以退出码判成败，以本地文件为准
+            tccli cos download --bucket "$bucket" --region "$region" \
+              --cos_key "$cos_key" --local_path "$target" | tail -3 || true
           else
-            echo "⚠️ 未配置 RELEASE_KEYSTORE_BASE64，回退公网直链"
-            curl -fsSL -o app/release.keystore \
-              https://cnb-1329111128.cos.ap-guangzhou.myqcloud.com/release.keystore || true
+            echo "⚠️ 未注入 TENCENT_SECRET_ID / TENCENT_SECRET_KEY，跳过 tccli 拉取"
           fi
-          if [ ! -s app/release.keystore ]; then
-            echo "❌ 签名证书获取失败"
+
+          # 兜底一：密钥库 base64 直存 Secrets
+          if [ ! -s "$target" ] && [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$target"
+            echo "签名证书已从 RELEASE_KEYSTORE_BASE64 还原"
+          fi
+
+          # 兜底二：公网直链（桶转私有后大概率 403）
+          if [ ! -s "$target" ]; then
+            echo "⚠️ tccli / base64 均未取到密钥库，回退公网直链"
+            curl -fsSL -o "$target" "https://$bucket.cos.$region.myqcloud.com/$cos_key" || true
+          fi
+
+          if [ ! -s "$target" ]; then
+            echo "❌ 签名证书获取失败：请在仓库 Secrets 注入 TENCENT_SECRET_ID / TENCENT_SECRET_KEY（或 RELEASE_KEYSTORE_BASE64）"
             exit 1
           fi
-          chmod 600 app/release.keystore
-          echo "签名证书下载完成（$(wc -c < app/release.keystore) 字节）"
+          chmod 600 "$target"
+          echo "签名证书下载完成（$(wc -c < "$target") 字节）"
 
       - name: 构建 APK
         run: ./gradlew assembleRelease
