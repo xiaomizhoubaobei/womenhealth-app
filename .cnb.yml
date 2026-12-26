@@ -288,6 +288,8 @@ main:
         - "gradlew"
         - "gradlew.bat"
         - "proguard-rules.pro"
+        # 流水线自身改动也要验一遍编译：密钥库下载 / 签名链路都在 .cnb.yml 里
+        - ".cnb.yml"
       imports:
         - https://cnb.cool/XMZZUZHI/key/-/blob/main/Android.yml
       docker: *docker_build_template_pr
