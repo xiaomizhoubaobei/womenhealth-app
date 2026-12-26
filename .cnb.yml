@@ -25,11 +25,6 @@ env:
   # 在 key/Android.yml secrets 中配置实际值
   EXPECTED_SIGNING_CERT_SHA256: $EXPECTED_SIGNING_CERT_SHA256
 
-  # 密钥库在腾讯云 COS 的定位信息（桶已转私有，统一走 tccli 凭证拉取）
-  KEYSTORE_COS_BUCKET: cnb-1329111128
-  KEYSTORE_COS_REGION: ap-guangzhou
-  KEYSTORE_COS_KEY: release.keystore
-
 # ==========================================
 # 第二部分：锚点定义（可复用配置块）
 # ==========================================
@@ -54,35 +49,38 @@ env:
 # 密钥库下载 stage 锚点（通用构建与 PR 构建共用，避免两份脚本漂移）
 # 密钥库所在 COS 桶（cnb-1329111128）已转私有，公网直链 403，
 # 与 astrbot_plugin_interactive 仓库同口径改为 tccli 凭证拉取。
+# 注意：顶层全局 env 实测未注入 stage（展开为空），COS 定位信息在脚本内写默认值兜底。
 .keystore_download_stage: &keystore_download_stage
   name: Download release keystore
   script: |
     set -e
     target=app/release.keystore
     rm -f "$target"
+    bucket="${KEYSTORE_COS_BUCKET:-cnb-1329111128}"
+    region="${KEYSTORE_COS_REGION:-ap-guangzhou}"
+    cos_key="${KEYSTORE_COS_KEY:-release.keystore}"
     # 首选：tccli 凭证拉取（tccli 读 TENCENTCLOUD_ 前缀，CNB 注入的是 TENCENT_SECRET_ID/KEY）
     if [ -n "${TENCENT_SECRET_ID:-}" ] && [ -n "${TENCENT_SECRET_KEY:-}" ]; then
       export TENCENTCLOUD_SECRET_ID="$TENCENT_SECRET_ID" TENCENTCLOUD_SECRET_KEY="$TENCENT_SECRET_KEY"
       if ! command -v tccli >/dev/null 2>&1; then
         # Android 镜像未预装 tccli，首次使用时现装（PEP 668 需 PIP_BREAK_SYSTEM_PACKAGES）
-        pip3 --version >/dev/null 2>&1 || {
+        if ! command -v pip3 >/dev/null 2>&1; then
           apt-get update -qq
-          apt-get install -y -qq python3 python3-pip
-        }
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-pip
+        fi
         PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install --no-cache-dir -q tccli
       fi
       # 注意：tccli cos download 失败（如 NoSuchResource）时退出码仍为 0，
       # 不能以退出码判断成败，必须以本地文件是否存在为准。
-      tccli cos download --bucket "${KEYSTORE_COS_BUCKET}" --region "${KEYSTORE_COS_REGION}" \
-        --cos_key "${KEYSTORE_COS_KEY}" --local_path "$target" >/dev/null 2>&1 || true
+      tccli cos download --bucket "$bucket" --region "$region" \
+        --cos_key "$cos_key" --local_path "$target" | tail -3 || true
     else
       echo "⚠️ 未注入 TENCENT_SECRET_ID / TENCENT_SECRET_KEY，跳过 tccli 拉取"
     fi
     # 兜底：密钥仓库未注入凭证时退回公网直链（桶转私有后该路径大概率 403）
     if [ ! -s "$target" ]; then
       echo "⚠️ tccli 未取到密钥库，回退公网直链"
-      curl -fsSL -o "$target" \
-        "https://${KEYSTORE_COS_BUCKET}.cos.${KEYSTORE_COS_REGION}.myqcloud.com/${KEYSTORE_COS_KEY}" || true
+      curl -fsSL -o "$target" "https://$bucket.cos.$region.myqcloud.com/$cos_key" || true
     fi
     if [ ! -s "$target" ]; then
       echo "❌ 密钥库下载失败：请在密钥仓库 Android.yml 注入 TENCENT_SECRET_ID / TENCENT_SECRET_KEY" >&2
