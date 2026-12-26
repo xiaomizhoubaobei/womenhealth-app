@@ -25,6 +25,11 @@ env:
   # 在 key/Android.yml secrets 中配置实际值
   EXPECTED_SIGNING_CERT_SHA256: $EXPECTED_SIGNING_CERT_SHA256
 
+  # 密钥库在腾讯云 COS 的定位信息（桶已转私有，统一走 tccli 凭证拉取）
+  KEYSTORE_COS_BUCKET: cnb-1329111128
+  KEYSTORE_COS_REGION: ap-guangzhou
+  KEYSTORE_COS_KEY: release.keystore
+
 # ==========================================
 # 第二部分：锚点定义（可复用配置块）
 # ==========================================
@@ -46,15 +51,53 @@ env:
     - gradle:/root/.gradle/caches:copy-on-write-read-only
     - gradle:/root/.gradle/wrapper:copy-on-write-read-only
 
+# 密钥库下载 stage 锚点（通用构建与 PR 构建共用，避免两份脚本漂移）
+# 密钥库所在 COS 桶（cnb-1329111128）已转私有，公网直链 403，
+# 与 astrbot_plugin_interactive 仓库同口径改为 tccli 凭证拉取。
+.keystore_download_stage: &keystore_download_stage
+  name: Download release keystore
+  script: |
+    set -e
+    target=app/release.keystore
+    rm -f "$target"
+    # 首选：tccli 凭证拉取（tccli 读 TENCENTCLOUD_ 前缀，CNB 注入的是 TENCENT_SECRET_ID/KEY）
+    if [ -n "${TENCENT_SECRET_ID:-}" ] && [ -n "${TENCENT_SECRET_KEY:-}" ]; then
+      export TENCENTCLOUD_SECRET_ID="$TENCENT_SECRET_ID" TENCENTCLOUD_SECRET_KEY="$TENCENT_SECRET_KEY"
+      if ! command -v tccli >/dev/null 2>&1; then
+        # Android 镜像未预装 tccli，首次使用时现装（PEP 668 需 PIP_BREAK_SYSTEM_PACKAGES）
+        pip3 --version >/dev/null 2>&1 || {
+          apt-get update -qq
+          apt-get install -y -qq python3 python3-pip
+        }
+        PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install --no-cache-dir -q tccli
+      fi
+      # 注意：tccli cos download 失败（如 NoSuchResource）时退出码仍为 0，
+      # 不能以退出码判断成败，必须以本地文件是否存在为准。
+      tccli cos download --bucket "${KEYSTORE_COS_BUCKET}" --region "${KEYSTORE_COS_REGION}" \
+        --cos_key "${KEYSTORE_COS_KEY}" --local_path "$target" >/dev/null 2>&1 || true
+    else
+      echo "⚠️ 未注入 TENCENT_SECRET_ID / TENCENT_SECRET_KEY，跳过 tccli 拉取"
+    fi
+    # 兜底：密钥仓库未注入凭证时退回公网直链（桶转私有后该路径大概率 403）
+    if [ ! -s "$target" ]; then
+      echo "⚠️ tccli 未取到密钥库，回退公网直链"
+      curl -fsSL -o "$target" \
+        "https://${KEYSTORE_COS_BUCKET}.cos.${KEYSTORE_COS_REGION}.myqcloud.com/${KEYSTORE_COS_KEY}" || true
+    fi
+    if [ ! -s "$target" ]; then
+      echo "❌ 密钥库下载失败：请在密钥仓库 Android.yml 注入 TENCENT_SECRET_ID / TENCENT_SECRET_KEY" >&2
+      exit 1
+    fi
+    # 下载成功后立即收紧权限，避免后续校验异常时密钥库以宽松权限留存
+    chmod 600 "$target"
+    echo "✅ Keystore downloaded ($(wc -c < "$target") bytes)"
+
 # Android 构建阶段锚点（通用：push / tag_push / web_trigger 均引用此锚点）
 .android_build_stages: &android_build_stages
   - name: Make gradlew executable
     script: chmod +x ./gradlew
 
-  - name: Download release keystore
-    script: |
-      curl -L -o app/release.keystore https://cnb-1329111128.cos.ap-guangzhou.myqcloud.com/release.keystore
-      echo "✅ Keystore downloaded"
+  - *keystore_download_stage
 
   - name: Build APK
     # 注意：RELEASE_STORE_PASSWORD 和 RELEASE_KEY_PASSWORD 由密钥仓库导入自动注入
@@ -252,10 +295,7 @@ main:
         - name: Make gradlew executable
           script: chmod +x ./gradlew
 
-        - name: Download release keystore
-          script: |
-            curl -L -o app/release.keystore https://cnb-1329111128.cos.ap-guangzhou.myqcloud.com/release.keystore
-            echo "✅ Keystore downloaded"
+        - *keystore_download_stage
 
         - name: Build APK
           script: ./gradlew assembleRelease

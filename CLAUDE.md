@@ -29,7 +29,7 @@ LuminCore（`womenhealth-app-kaifa`）——Android 女性健康追踪应用：�
 adb logcat -s LuminCore
 ```
 
-**本地 Release 构建前提**：`gradle.properties` 中 `RELEASE_*` 为占位值，需自行提供 `release.keystore`（CI 走 COS 下载 + 密钥仓库注入密码，不在仓库内）。讯飞星火 AppID 与 WebSocket 签名串内置在 native so（`NativeSecure`），不在构建链路注入。
+**本地 Release 构建前提**：`gradle.properties` 中 `RELEASE_*` 为占位值，需自行提供 `release.keystore`（CI 走 tccli 凭证从 COS 私有桶拉取 + 密钥仓库注入密码，不在仓库内）。讯飞星火 AppID 与 WebSocket 签名串内置在 native so（`NativeSecure`），不在构建链路注入。
 
 **改动构建配置后**（`app/build.gradle.kts` / `gradle.properties` / `gradle/libs.versions.toml` / `settings.gradle.kts`）务必本地跑 `./gradlew assembleDebug` 再提交；CNB `pr-build-test` 只在构建文件变更时触发，纯文档改动不触发。
 

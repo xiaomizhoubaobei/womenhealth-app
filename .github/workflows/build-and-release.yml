@@ -56,9 +56,27 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: 下载签名证书
+        # 密钥库所在 COS 桶（cnb-1329111128）已转私有，公网直链 403；
+        # GitHub 侧改用 RELEASE_KEYSTORE_BASE64 密钥还原，直链仅作兜底。
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          curl -L -o app/release.keystore https://cnb-1329111128.cos.ap-guangzhou.myqcloud.com/release.keystore
-          echo "签名证书下载完成"
+          set -e
+          rm -f app/release.keystore
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            echo "签名证书已从 RELEASE_KEYSTORE_BASE64 还原"
+          else
+            echo "⚠️ 未配置 RELEASE_KEYSTORE_BASE64，回退公网直链"
+            curl -fsSL -o app/release.keystore \
+              https://cnb-1329111128.cos.ap-guangzhou.myqcloud.com/release.keystore || true
+          fi
+          if [ ! -s app/release.keystore ]; then
+            echo "❌ 签名证书获取失败"
+            exit 1
+          fi
+          chmod 600 app/release.keystore
+          echo "签名证书下载完成（$(wc -c < app/release.keystore) 字节）"
 
       - name: 构建 APK
         run: ./gradlew assembleRelease

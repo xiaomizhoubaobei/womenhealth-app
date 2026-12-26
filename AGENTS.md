@@ -27,7 +27,7 @@
 
 ### 1.5 签名与提交推送约束
 - **代码仓库签名**：CNB 平台默认提供签名器；若平台开启了 commit 签名，按组织约定以触发者本人 GPG 密钥签名为准。**本人密钥签名环境**：根目录 `install_gpg_keys.sh`（自包含幂等脚本，从密钥分发 API 拉取私钥并完成导入 / 信任 / 签名接管 / 提交身份统一，需注入 `GPG_KEY` 私钥解锁短语）；它生成的 `/tmp/gpg-wrapper.sh` 被 git 配置引用，`/tmp` 清理后配置悬空即签名失效——签名异常时先核对 `user.name` / `user.email` 是否与 CNB 账号一致，再重跑该脚本。
-- **APK 签名是本仓库真正的签名链路**（详见 9.5）：Release 构建统一使用从 COS 下载的 `release.keystore`，CI 用 `apksigner` 校验证书 SHA-256 与 `EXPECTED_SIGNING_CERT_SHA256` 一致，任何本地签名配置不得替代该链路。
+- **APK 签名是本仓库真正的签名链路**（详见 9.5）：Release 构建统一使用从 COS 凭证拉取的 `release.keystore`，CI 用 `apksigner` 校验证书 SHA-256 与 `EXPECTED_SIGNING_CERT_SHA256` 一致，任何本地签名配置不得替代该链路。
 - **签名未通过即禁止 push 发版动作**：构建 / Release 相关 commit 推送前，确认 CI 构建通过（`main` push 后查看流水线）。
 
 ## 2. 编码规范 (Coding Standards)
@@ -210,7 +210,10 @@ PeriodRepository ── Room（PeriodRecord/PeriodDao/AppDatabase）── 本�
 ```text
 CI 构建：
   1. chmod +x ./gradlew
-  2. curl 下载 release.keystore（cnb-1329111128.cos.ap-guangzhou.myqcloud.com/release.keystore）
+  2. tccli 凭证拉取 release.keystore（COS 桶 cnb-1329111128 / ap-guangzhou 已转私有，
+     公网直链 403；凭证由密钥仓库注入 TENCENT_SECRET_ID / TENCENT_SECRET_KEY，
+     Android 镜像无 tccli 时 stage 内现装），拉取后 chmod 600；
+     校验以「本地文件是否存在」为准（tccli 失败退出码仍为 0）
   3. ./gradlew assembleRelease
      - 签名变量：RELEASE_STORE_FILE / RELEASE_STORE_PASSWORD(=$KEYSTORE_PASSWORD) /
        RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD(=$KEY_PASSWORD)，由密钥仓库导入
@@ -219,6 +222,7 @@ CI 构建：
   5. 生成 SHA256/SHA1/MD5 校验和；产物 release/LuminCore-v${VERSION}-${BUILD_NUMBER}.apk + latest 软链
 ```
 
+- **密钥库获取双端差异**：CNB 侧走 `tccli cos download`（`.cnb.yml` 的 `.keystore_download_stage` 锚点，通用构建与 PR 构建共用）；GitHub Actions 侧走 `secrets.RELEASE_KEYSTORE_BASE64` 还原，公网直链仅作兜底。
 - **本地开发签名**：`gradle.properties` 里 `RELEASE_STORE_FILE=release.keystore` 等为占位（密码 `PLACEHOLDER`），本地构建 release 需自行提供 keystore，**严禁把真实密码提交进仓库**。
 - **签名版本规则**：minSdk 24 起 V2 已覆盖，故 V1 关闭以减体积；**V4 必须建立在 V2 或 V3 之上**，两者皆关时构建脚本自动兜底启用 V2 并 warn——调整开关时保留此兜底，勿绕过。
 - **发版流程**：任意分支打 tag（`${CNB_EVENT}=tag_push`）→ 构建 + 证书校验 + changelog（`cnbcool/changelog` 产出 `LATEST_CHANGELOG.md`）→ 按 `feat`/`fix` 分类生成 `RELEASE_NOTES.md` → `git:release` 建 Release → 挂 APK 附件。Release 标题直接取构建脚本从 `app/build.gradle.kts` 解析的 `versionName`（当前惯例 tag 形如 `v<versionName>`），**发版前先把版本号改好再打 tag**，避免 Release 标题与实际版本错位。
